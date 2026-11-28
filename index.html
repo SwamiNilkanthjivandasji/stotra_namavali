@@ -107,6 +107,7 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            flex-wrap: wrap;
         }
 
         .header-controls {
@@ -188,6 +189,12 @@
             background-color: #ffe8cc;
             color: #7a3b00;
             border-color: #d49b54;
+        }
+
+        .offline-badge.is-updated {
+            background-color: #dcf3e2;
+            color: #1f5c2e;
+            border-color: #7bc28d;
         }
 
         /* Main Container */
@@ -444,11 +451,6 @@
             color: var(--text-secondary);
         }
 
-        /* Print / Save as PDF Styling
-           The browser prints its own header (date/title) and footer (URL/page no.)
-           inside the @page margin. With margin: 0 there is no such area, so they
-           disappear. The visual page margins are recreated below with spacer blocks
-           that repeat on every printed page. */
         #print-root { display: none; }
 
         @page {
@@ -485,9 +487,6 @@
                 padding: 0 !important;
             }
 
-            /* The on-screen reader is replaced by #print-root (built in JS just before
-               printing): a table whose thead/tfoot are empty spacers. Browsers repeat
-               those on every page, which gives each page its top/bottom margin. */
             #reader-view { display: none !important; }
 
             #print-root { display: block; }
@@ -503,7 +502,6 @@
             .print-table tr { break-inside: avoid; }
             .print-gap { height: 14mm; }
 
-            /* PDF Title Banner: Centered with ornamental rules */
             .reader-header {
                 background-color: #fbf5e6 !important;
                 border: 1.5px solid #c7b089 !important;
@@ -544,7 +542,6 @@
                 gap: 5px !important;
             }
 
-            /* Elegant Sepia-tinted Card without harsh separator lines */
             .verse-card {
                 background-color: #fdfaf2 !important;
                 border: 1px solid #e6d8be !important;
@@ -633,12 +630,15 @@
 
 <script>
     const XML_FILE = 'સર્વમંગલાદિ_નામાવલી.xml';
-    const CACHE_NAME = 'namavali-sangrah-v2';
+    const CACHE_NAME = 'namavali-sangrah-v3';
+    const XML_STORAGE_KEY = 'cached_namavali_xml_v1';
     let chaptersData = [];
     let currentChapterTitle = '';
+    let currentChapterId = null;
     let currentFontSize = 1.15;
     let deferredInstallPrompt = null;
     let isReaderOpen = false;
+    let hasPendingXmlUpdate = false;
 
     // Installable PWA Prompt Handler
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -661,7 +661,7 @@
         document.getElementById('btn-install').classList.add('hidden');
     });
 
-    // Inline Service Worker Registration for Offline Support
+    // Inline Service Worker: caches app shell & XML and checks network for updates
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         const swCode = `
             const CACHE_NAME = '${CACHE_NAME}';
@@ -701,34 +701,36 @@
         `;
         const swBlob = new Blob([swCode], { type: 'application/javascript' });
         const swUrl = URL.createObjectURL(swBlob);
-        navigator.serviceWorker.register(swUrl).catch(() => {});
+        navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
+            .then(reg => reg.update().catch(() => {}))
+            .catch(() => {});
     }
 
-    function updateNetworkBadge() {
+    function updateNetworkBadge(customText = null, stateClass = '') {
         const badge = document.getElementById('net-status');
         if (!badge) return;
+        badge.classList.remove('is-offline', 'is-updated');
+        if (customText) {
+            badge.textContent = customText;
+            if (stateClass) badge.classList.add(stateClass);
+            return;
+        }
         if (navigator.onLine) {
             badge.textContent = 'ઓફલાઇન તૈયાર';
-            badge.classList.remove('is-offline');
         } else {
             badge.textContent = 'ઓફલાઇન મોડ';
             badge.classList.add('is-offline');
         }
     }
-    window.addEventListener('online', updateNetworkBadge);
-    window.addEventListener('offline', updateNetworkBadge);
+
+    window.addEventListener('online', () => {
+        updateNetworkBadge();
+        syncLatestXML(true);
+    });
+    window.addEventListener('offline', () => updateNetworkBadge());
     updateNetworkBadge();
 
     // ===== Auto-scroll + bottom control bar =====
-    // How it behaves:
-    //  - Scrolling is time-based and keeps its own sub-pixel position, so slow speeds
-    //    stay smooth (no re-syncing from scroll events, which caused stutter before).
-    //  - Touching / wheel / keyboard scrolling pauses it; it continues by itself
-    //    RESUME_DELAY_MS after the reader stops.
-    //  - While running, the control bar tucks away after a few seconds so it never
-    //    covers the text. Tap anywhere on the page to bring it back (Stop / speed).
-    //  - Idle: bar hides when you scroll down, returns when you scroll up / reach top or bottom.
-    //  - Screen stays awake while it runs (Wake Lock, where the browser supports it).
     const BAR_AUTOHIDE_MS = 3500;
     const RESUME_DELAY_MS = 1200;
     const bottomScrollBar = document.getElementById('bottom-scroll-bar');
@@ -737,14 +739,14 @@
     let scrollSpeedLevel = 2.5;
     let scrollRafId = null;
     let lastFrameTime = 0;
-    let exactScrollY = 0;      // our own sub-pixel position
-    let expectedScrollY = 0;   // where we last put the page; a different reading = someone else moved it
-    let holdUntil = 0;         // paused by the reader's own scrolling until this timestamp
+    let exactScrollY = 0;
+    let expectedScrollY = 0;
+    let holdUntil = 0;
     let touchActive = false;
     let wakeLock = null;
 
     let barHideTimer = null;
-    let barHeld = false;       // finger/mouse is down on the bar (e.g. dragging the slider)
+    let barHeld = false;
     let lastScrollY = window.scrollY;
 
     function clearBarTimer() {
@@ -782,12 +784,10 @@
         return !!(el && el.closest && el.closest('button, input, label, a, header, #bottom-scroll-bar'));
     }
 
-    // Tap on the text brings the bar back
     document.addEventListener('click', (e) => {
         if (isReaderOpen && !isInteractiveTarget(e.target)) showBar();
     });
 
-    // Manual scrolling (not auto-scroll): hide on scroll-down, show on scroll-up / ends
     window.addEventListener('scroll', () => {
         const y = window.scrollY;
         if (isReaderOpen && !isAutoScrolling) {
@@ -800,7 +800,6 @@
         lastScrollY = y;
     }, { passive: true });
 
-    // The reader's own scrolling takes priority over auto-scroll
     window.addEventListener('touchstart', (e) => {
         if (!isInteractiveTarget(e.target)) touchActive = true;
     }, { passive: true });
@@ -850,7 +849,6 @@
 
     function startAutoScroll() {
         if (isAutoScrolling) return;
-        // Already at the end? Start again from the top.
         if (window.scrollY >= getMaxScroll() - 1) window.scrollTo(0, 0);
 
         isAutoScrolling = true;
@@ -871,12 +869,10 @@
         const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
         lastFrameTime = now;
 
-        // Page moved by something other than us (finger, wheel, keys, scrollbar, layout change)
         const actualY = window.scrollY;
         if (Math.abs(actualY - expectedScrollY) > 1.5) holdUntil = now + RESUME_DELAY_MS;
 
         if (touchActive || now < holdUntil) {
-            // Follow the reader and carry on from wherever they leave the page
             exactScrollY = expectedScrollY = actualY;
             scrollRafId = requestAnimationFrame(autoScrollStep);
             return;
@@ -904,15 +900,14 @@
         }
         setAutoButton(false);
         releaseWakeLock();
-        if (wasRunning) showBar();   // controls stay reachable once stopped
+        if (wasRunning) showBar();
     }
 
-    // Keep the screen on while auto-scrolling
     async function requestWakeLock() {
         if (!('wakeLock' in navigator) || wakeLock) return;
         try {
             const lock = await navigator.wakeLock.request('screen');
-            if (!isAutoScrolling) {   // stopped while the request was pending
+            if (!isAutoScrolling) {
                 lock.release().catch(() => {});
                 return;
             }
@@ -931,7 +926,10 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && isAutoScrolling) requestWakeLock();
+        if (document.visibilityState === 'visible') {
+            if (isAutoScrolling) requestWakeLock();
+            if (navigator.onLine) syncLatestXML(true);
+        }
     });
 
     // PDF મુજબ Phonetic Gujarati-to-English Transliteration Engine
@@ -1064,12 +1062,18 @@
         return processed.split(/(\s+)/).map(part => convertWord(part)).join('');
     }
 
-    function parseAndRenderXML(xmlText) {
+    function parseXMLToChapters(xmlText) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+        if (xmlDoc.getElementsByTagName('parsererror').length > 0) {
+            throw new Error('XML ફોર્મેટ બરાબર નથી.');
+        }
         const chapters = xmlDoc.getElementsByTagName('chapter');
+        if (!chapters || chapters.length === 0) {
+            throw new Error('XML માં પ્રકરણ મળ્યા નથી.');
+        }
 
-        chaptersData = Array.from(chapters).map((ch, idx) => {
+        return Array.from(chapters).map((ch, idx) => {
             const nameNode = ch.getElementsByTagName('chapter_name')[0];
             const contentNode = ch.getElementsByTagName('content')[0];
             const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
@@ -1077,25 +1081,76 @@
             const lineCount = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0).length;
             return { id: idx, title, rawContent, lineCount };
         });
-
-        document.getElementById('status').classList.add('hidden');
-        renderIndex();
     }
 
-    async function loadXML() {
-        const encodedUrl = encodeURI(XML_FILE);
+    function saveXmlToLocalAndCache(xmlText, encodedUrl) {
         try {
-            const response = await fetch(encodedUrl);
+            localStorage.setItem(XML_STORAGE_KEY, xmlText);
+        } catch (_) {}
+        if ('caches' in window) {
+            caches.open(CACHE_NAME).then((cache) => {
+                cache.put(encodedUrl, new Response(xmlText, {
+                    headers: { 'Content-Type': 'application/xml; charset=utf-8' }
+                })).catch(() => {});
+            }).catch(() => {});
+        }
+    }
+
+    function applyChaptersData(newChapters, markUpdated = false) {
+        chaptersData = newChapters;
+        document.getElementById('status').classList.add('hidden');
+
+        if (markUpdated) {
+            hasPendingXmlUpdate = true;
+            updateNetworkBadge('નવો ડેટા અપડેટ થયો', 'is-updated');
+            setTimeout(() => {
+                if (hasPendingXmlUpdate) {
+                    hasPendingXmlUpdate = false;
+                    updateNetworkBadge();
+                }
+            }, 4000);
+        }
+
+        if (!isReaderOpen) {
+            renderIndex();
+        } else if (markUpdated && currentChapterId !== null && chaptersData[currentChapterId]) {
+            // જો વાંચતા હોવ ત્યારે ફાઇલ અપડેટ થાય, તો સ્ક્રોલ ખસી ન જાય તે રીતે બેજ અપડેટ રાખવો
+            updateNetworkBadge('નવો ડેટા તૈયાર (યાદીમાં જુઓ)', 'is-updated');
+        }
+    }
+
+    async function syncLatestXML(isBackgroundRevalidate = false) {
+        const encodedUrl = encodeURI(XML_FILE);
+        const cacheBustUrl = `${encodedUrl}${encodedUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+
+        try {
+            const response = await fetch(cacheBustUrl, { cache: 'no-store' });
             if (!response.ok) throw new Error('XML ફાઇલ લોડ થઈ શકી નથી.');
-            const xmlText = await response.text();
+            const freshXmlText = await response.text();
+            const parsedFresh = parseXMLToChapters(freshXmlText);
+
+            let previousXml = null;
             try {
-                localStorage.setItem('cached_namavali_xml', xmlText);
+                previousXml = localStorage.getItem(XML_STORAGE_KEY);
             } catch (_) {}
-            parseAndRenderXML(xmlText);
+
+            const contentChanged = previousXml !== null && previousXml.trim() !== freshXmlText.trim();
+            saveXmlToLocalAndCache(freshXmlText, encodedUrl);
+
+            if (!isBackgroundRevalidate || chaptersData.length === 0) {
+                applyChaptersData(parsedFresh, false);
+            } else if (contentChanged) {
+                applyChaptersData(parsedFresh, true);
+            }
+            return true;
         } catch (err) {
+            if (isBackgroundRevalidate && chaptersData.length > 0) {
+                return false;
+            }
+
             let fallbackXml = null;
             try {
-                fallbackXml = localStorage.getItem('cached_namavali_xml');
+                fallbackXml = localStorage.getItem(XML_STORAGE_KEY);
             } catch (_) {}
 
             if (!fallbackXml && 'caches' in window) {
@@ -1106,15 +1161,48 @@
             }
 
             if (fallbackXml) {
-                parseAndRenderXML(fallbackXml);
-            } else {
-                document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+                const parsedCached = parseXMLToChapters(fallbackXml);
+                applyChaptersData(parsedCached, false);
+                return true;
             }
+
+            document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+            return false;
         }
+    }
+
+    async function loadXML() {
+        const encodedUrl = encodeURI(XML_FILE);
+        let cachedXml = null;
+        try {
+            cachedXml = localStorage.getItem(XML_STORAGE_KEY);
+        } catch (_) {}
+
+        if (!cachedXml && 'caches' in window) {
+            try {
+                const cachedRes = await caches.match(encodedUrl);
+                if (cachedRes) cachedXml = await cachedRes.text();
+            } catch (_) {}
+        }
+
+        // ૧. જો ઓફલાઇન કેશ/સ્ટોરેજમાં ડેટા હોય તો તરત બતાવવો
+        if (cachedXml) {
+            try {
+                const parsedCached = parseXMLToChapters(cachedXml);
+                applyChaptersData(parsedCached, false);
+                // ૨. બેકગ્રાઉન્ડમાં ઇન્ટરનેટ હોય તો નવી ફાઇલ ચેક કરી અપડેટ કરવી
+                syncLatestXML(true);
+                return;
+            } catch (_) {}
+        }
+
+        // પ્રથમ વખત લોડ થતું હોય ત્યારે નેટવર્કમાંથી લોડ કરવું
+        await syncLatestXML(false);
     }
 
     function renderIndex() {
         stopAutoScroll();
+        currentChapterId = null;
         const list = document.getElementById('chapter-list');
         list.innerHTML = '';
 
@@ -1144,6 +1232,7 @@
         const ch = chaptersData[id];
         if (!ch) return;
 
+        currentChapterId = id;
         isReaderOpen = true;
         bottomScrollBar.classList.remove('hidden');
 
@@ -1188,9 +1277,15 @@
 
     function showIndex(push = true) {
         stopAutoScroll();
+        currentChapterId = null;
         isReaderOpen = false;
         bottomScrollBar.classList.add('hidden');
         hideBar();
+
+        if (hasPendingXmlUpdate) {
+            hasPendingXmlUpdate = false;
+            updateNetworkBadge();
+        }
 
         document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
         document.getElementById('reader-view').classList.add('hidden');
@@ -1201,7 +1296,6 @@
         if (push) history.pushState({}, '', window.location.pathname);
     }
 
-    // Language view (English + ગુજરાતી / only Gujarati / only English) is remembered on this device
     const MODE_KEY = 'namavali_display_mode';
     const VALID_MODES = ['both', 'guj', 'eng'];
 
@@ -1245,15 +1339,11 @@
 
     function downloadCurrentChapterPDF() {
         stopAutoScroll();
-        // Page margin is 0 (see print CSS), so the browser prints no header/footer.
-        // The title is therefore safe to keep and becomes the PDF file name.
         document.title = currentChapterTitle || document.title;
         buildPrintLayout();
         window.print();
     }
 
-    // Print layout: title banner + one table row per visible verse, with empty
-    // thead/tfoot spacers that repeat on every page to form the top/bottom margin.
     function removePrintLayout() {
         const old = document.getElementById('print-root');
         if (old) old.remove();
