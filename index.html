@@ -243,6 +243,13 @@
             font-style: italic;
         }
 
+        .chapter-card .source-tag {
+            font-size: 0.75rem;
+            color: var(--accent);
+            opacity: 0.85;
+            margin-top: 2px;
+        }
+
         .chapter-card .meta {
             font-size: 0.78rem;
             color: var(--text-secondary);
@@ -632,9 +639,16 @@
 </div>
 
 <script>
-    const XML_FILE = 'સર્વમંગલાદિ_નામાવલી.xml';
-    const CACHE_NAME = 'namavali-sangrah-v3';
-    const XML_STORAGE_KEY = 'cached_namavali_xml_v1';
+    // બધી XML ફાઇલોની યાદી (નવી XML ફાઇલ ઉમેરો તો અહીં નામ ઉમેરી શકો છો;
+    // જો સર્વર/લોકલ ડાયરેક્ટરી લિસ્ટિંગ મળે તો અન્ય .xml ફાઇલો પણ આપોઆપ શોધાશે)
+    const XML_FILES = [
+        'સર્વમંગલાદિ_નામાવલી.xml',
+        'સર્વમંગલ_સ્તોત્રમ્.xml'
+    ];
+    const XML_LIST_STORAGE_KEY = 'known_xml_files_v1';
+    const CACHE_NAME = 'namavali-sangrah-v4';
+    const XML_STORAGE_PREFIX = 'cached_xml_file_v1_';
+
     let chaptersData = [];
     let currentChapterTitle = '';
     let currentChapterId = null;
@@ -643,6 +657,27 @@
     let isReaderOpen = false;
     let hasPendingXmlUpdate = false;
     let suppressNextPopstate = false;
+
+    function getKnownXmlFiles() {
+        const set = new Set(XML_FILES);
+        try {
+            const savedList = JSON.parse(localStorage.getItem(XML_LIST_STORAGE_KEY) || '[]');
+            if (Array.isArray(savedList)) {
+                savedList.forEach(f => {
+                    if (typeof f === 'string' && f.trim().toLowerCase().endsWith('.xml')) {
+                        set.add(f.trim());
+                    }
+                });
+            }
+        } catch (_) {}
+        return Array.from(set);
+    }
+
+    function saveKnownXmlFiles(files) {
+        try {
+            localStorage.setItem(XML_LIST_STORAGE_KEY, JSON.stringify(Array.from(new Set(files))));
+        } catch (_) {}
+    }
 
     // Installable PWA Prompt Handler
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -665,11 +700,12 @@
         document.getElementById('btn-install').classList.add('hidden');
     });
 
-    // Inline Service Worker: caches app shell & XML and checks network for updates
+    // Inline Service Worker: caches app shell & XML files and checks network for updates
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        const initialAssets = ['./', './index.html', ...getKnownXmlFiles().map(f => './' + encodeURI(f))];
         const swCode = `
             const CACHE_NAME = '${CACHE_NAME}';
-            const ASSETS = ['./', './index.html', './' + encodeURI('${XML_FILE}')];
+            const ASSETS = ${JSON.stringify(initialAssets)};
 
             self.addEventListener('install', (event) => {
                 event.waitUntil(
@@ -729,7 +765,7 @@
 
     window.addEventListener('online', () => {
         updateNetworkBadge();
-        syncLatestXML(true);
+        syncAllXML(true);
     });
     window.addEventListener('offline', () => updateNetworkBadge());
     updateNetworkBadge();
@@ -932,7 +968,7 @@
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
             if (isAutoScrolling) requestWakeLock();
-            if (navigator.onLine) syncLatestXML(true);
+            if (navigator.onLine) syncAllXML(true);
         }
     });
 
@@ -1065,16 +1101,18 @@
         return processed.split(/(\s+)/).map(part => convertWord(part)).join('');
     }
 
-    function parseXMLToChapters(xmlText) {
+    function parseXMLToChapters(xmlText, fileName) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
         if (xmlDoc.getElementsByTagName('parsererror').length > 0) {
-            throw new Error('XML ફોર્મેટ બરાબર નથી.');
+            throw new Error(`${fileName} નું XML ફોર્મેટ બરાબર નથી.`);
         }
         const chapters = xmlDoc.getElementsByTagName('chapter');
         if (!chapters || chapters.length === 0) {
-            throw new Error('XML માં પ્રકરણ મળ્યા નથી.');
+            throw new Error(`${fileName} માં પ્રકરણ મળ્યા નથી.`);
         }
+
+        const bookLabel = fileName.replace(/\.xml$/i, '').replace(/_/g, ' ');
 
         return Array.from(chapters).map((ch, idx) => {
             const nameNode = ch.getElementsByTagName('chapter_name')[0];
@@ -1082,13 +1120,21 @@
             const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
             const rawContent = contentNode ? contentNode.textContent.trim() : '';
             const lineCount = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0).length;
-            return { id: idx, title, rawContent, lineCount };
+            return {
+                uid: `${fileName}::${idx}`,
+                fileName,
+                bookLabel,
+                title,
+                rawContent,
+                lineCount
+            };
         });
     }
 
-    function saveXmlToLocalAndCache(xmlText, encodedUrl) {
+    function saveXmlToLocalAndCache(fileName, xmlText) {
+        const encodedUrl = './' + encodeURI(fileName);
         try {
-            localStorage.setItem(XML_STORAGE_KEY, xmlText);
+            localStorage.setItem(XML_STORAGE_PREFIX + fileName, xmlText);
         } catch (_) {}
         if ('caches' in window) {
             caches.open(CACHE_NAME).then((cache) => {
@@ -1099,8 +1145,57 @@
         }
     }
 
-    function applyChaptersData(newChapters, markUpdated = false) {
-        chaptersData = newChapters;
+    function readCachedXml(fileName) {
+        try {
+            const ls = localStorage.getItem(XML_STORAGE_PREFIX + fileName);
+            if (ls) return Promise.resolve(ls);
+        } catch (_) {}
+
+        if ('caches' in window) {
+            const encodedUrl = './' + encodeURI(fileName);
+            return caches.match(encodedUrl).then(res => res ? res.text() : null).catch(() => null);
+        }
+        return Promise.resolve(null);
+    }
+
+    // જો સર્વર/સ્થાનિક સર્વર ડાયરેક્ટરી લિસ્ટિંગ આપે તો વધારાની .xml ફાઇલો આપોઆપ શોધવી
+    async function discoverExtraXmlFiles() {
+        const discovered = new Set(getKnownXmlFiles());
+        try {
+            const res = await fetch('./?_dir=' + Date.now(), { cache: 'no-store' });
+            if (res.ok) {
+                const html = await res.text();
+                const matches = html.matchAll(/href=["']([^"']+\.xml)["']/gi);
+                for (const m of matches) {
+                    try {
+                        const rawHref = decodeURIComponent(m[1]).replace(/^\.\//, '');
+                        if (rawHref && !rawHref.includes('/')) {
+                            discovered.add(rawHref);
+                        }
+                    } catch (_) {}
+                }
+            }
+        } catch (_) {}
+
+        const list = Array.from(discovered);
+        saveKnownXmlFiles(list);
+        return list;
+    }
+
+    function mergeAndApplyChapters(fileChaptersMap, markUpdated = false) {
+        const merged = [];
+        for (const [fileName, chList] of fileChaptersMap.entries()) {
+            chList.forEach(item => {
+                merged.push({
+                    ...item,
+                    id: merged.length
+                });
+            });
+        }
+
+        if (merged.length === 0) return;
+
+        chaptersData = merged;
         document.getElementById('status').classList.add('hidden');
 
         if (markUpdated) {
@@ -1121,87 +1216,77 @@
         }
     }
 
-    async function syncLatestXML(isBackgroundRevalidate = false) {
-        const encodedUrl = encodeURI(XML_FILE);
-        const cacheBustUrl = `${encodedUrl}${encodedUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+    async function syncAllXML(isBackgroundRevalidate = false) {
+        const files = await discoverExtraXmlFiles();
+        const fileChaptersMap = new Map();
+        let anyChanged = false;
+        let anyLoaded = false;
 
-        try {
-            const response = await fetch(cacheBustUrl, { cache: 'no-store' });
-            if (!response.ok) throw new Error('XML ફાઇલ લોડ થઈ શકી નથી.');
-            const freshXmlText = await response.text();
-            const parsedFresh = parseXMLToChapters(freshXmlText);
+        await Promise.all(files.map(async (fileName) => {
+            const encodedUrl = './' + encodeURI(fileName);
+            const cacheBustUrl = `${encodedUrl}${encodedUrl.includes('?') ? '&' : '?'}_t=${Date.now()}`;
 
-            let previousXml = null;
             try {
-                previousXml = localStorage.getItem(XML_STORAGE_KEY);
-            } catch (_) {}
+                const response = await fetch(cacheBustUrl, { cache: 'no-store' });
+                if (!response.ok) throw new Error('Not found');
+                const freshXmlText = await response.text();
+                const parsedFresh = parseXMLToChapters(freshXmlText, fileName);
 
-            const contentChanged = previousXml !== null && previousXml.trim() !== freshXmlText.trim();
-            saveXmlToLocalAndCache(freshXmlText, encodedUrl);
-
-            if (!isBackgroundRevalidate || chaptersData.length === 0) {
-                applyChaptersData(parsedFresh, false);
-            } else if (contentChanged) {
-                applyChaptersData(parsedFresh, true);
+                const previousXml = await readCachedXml(fileName);
+                if (previousXml !== null && previousXml.trim() !== freshXmlText.trim()) {
+                    anyChanged = true;
+                }
+                saveXmlToLocalAndCache(freshXmlText, freshXmlText);
+                fileChaptersMap.set(fileName, parsedFresh);
+                anyLoaded = true;
+            } catch (_) {
+                const fallbackXml = await readCachedXml(fileName);
+                if (fallbackXml) {
+                    try {
+                        const parsedCached = parseXMLToChapters(fallbackXml, fileName);
+                        fileChaptersMap.set(fileName, parsedCached);
+                        anyLoaded = true;
+                    } catch (_) {}
+                }
             }
+        }));
+
+        if (anyLoaded) {
+            mergeAndApplyChapters(fileChaptersMap, isBackgroundRevalidate && anyChanged);
             return true;
-        } catch (err) {
-            if (isBackgroundRevalidate && chaptersData.length > 0) {
-                return false;
-            }
-
-            let fallbackXml = null;
-            try {
-                fallbackXml = localStorage.getItem(XML_STORAGE_KEY);
-            } catch (_) {}
-
-            if (!fallbackXml && 'caches' in window) {
-                try {
-                    const cachedRes = await caches.match(encodedUrl);
-                    if (cachedRes) fallbackXml = await cachedRes.text();
-                } catch (_) {}
-            }
-
-            if (fallbackXml) {
-                const parsedCached = parseXMLToChapters(fallbackXml);
-                applyChaptersData(parsedCached, false);
-                return true;
-            }
-
-            document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
-            return false;
         }
+
+        if (!isBackgroundRevalidate && chaptersData.length === 0) {
+            document.getElementById('status').textContent = 'ભૂલ: XML ફાઇલો લોડ થઈ શકી નથી. (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+        }
+        return false;
     }
 
     async function loadXML() {
-        const encodedUrl = encodeURI(XML_FILE);
-        let cachedXml = null;
-        try {
-            cachedXml = localStorage.getItem(XML_STORAGE_KEY);
-        } catch (_) {}
+        const files = getKnownXmlFiles();
+        const initialMap = new Map();
+        let hasAnyCached = false;
 
-        if (!cachedXml && 'caches' in window) {
-            try {
-                const cachedRes = await caches.match(encodedUrl);
-                if (cachedRes) cachedXml = await cachedRes.text();
-            } catch (_) {}
+        await Promise.all(files.map(async (fileName) => {
+            const cachedXml = await readCachedXml(fileName);
+            if (cachedXml) {
+                try {
+                    const parsed = parseXMLToChapters(cachedXml, fileName);
+                    initialMap.set(fileName, parsed);
+                    hasAnyCached = true;
+                } catch (_) {}
+            }
+        }));
+
+        if (hasAnyCached) {
+            mergeAndApplyChapters(initialMap, false);
+            syncAllXML(true);
+            return;
         }
 
-        if (cachedXml) {
-            try {
-                const parsedCached = parseXMLToChapters(cachedXml);
-                applyChaptersData(parsedCached, false);
-                syncLatestXML(true);
-                return;
-            } catch (_) {}
-        }
-
-        await syncLatestXML(false);
+        await syncAllXML(false);
     }
 
-    // History Stack Management:
-    // - Home (Index) has a root entry + active home entry so pressing Back on Home exits the app,
-    //   while pressing Back inside a chapter returns to Home instead of exiting.
     function initHomeHistory() {
         const baseUrl = window.location.pathname + window.location.search;
         if (!history.state || !history.state.homeView) {
@@ -1226,6 +1311,7 @@
                 <div>
                     <h2>${cleanTitle}</h2>
                     <div class="en-sub">${transliterateGujarati(cleanTitle)}</div>
+                    <div class="source-tag">📄 ${ch.fileName}</div>
                 </div>
                 <div class="meta">
                     <span>${ch.lineCount} પંક્તિ / નામ</span>
@@ -1310,7 +1396,6 @@
 
     function showIndex() {
         if (!isReaderOpen) return;
-        // જો history માં chapter entry હોય તો back() દ્વારા homeView પર પાછા જવું
         if (history.state && typeof history.state.chapterId === 'number') {
             history.back();
         } else {
@@ -1431,7 +1516,6 @@
             return;
         }
 
-        // જો Reader માંથી Back કર્યા હોય તો Home/Index પર લાવો અને homeView સ્ટેટ સક્રિય રાખો
         if (isReaderOpen) {
             const baseUrl = window.location.pathname + window.location.search;
             if (!state || !state.homeView) {
@@ -1441,7 +1525,6 @@
             return;
         }
 
-        // જો પહેલેથી Home/Index માં હોવ અને Back કરો (homeRoot પર પહોંચો) તો એપ બંધ થવા દો
         if (!state || state.homeRoot) {
             return;
         }
