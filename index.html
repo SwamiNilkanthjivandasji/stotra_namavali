@@ -555,21 +555,21 @@
 
             .eng-text {
                 color: #2b1f1a !important;
-                font-size: 14.5pt !important;
+                font-size: 13.5pt !important;
                 font-weight: 600 !important;
                 line-height: 1.45 !important;
             }
 
             .guj-text {
                 color: #5c4638 !important;
-                font-size: 15.5pt !important;
+                font-size: 14.5pt !important;
                 font-weight: 600 !important;
                 line-height: 1.5 !important;
             }
 
             body.mode-guj .guj-text {
                 color: #2b1f1a !important;
-                font-size: 15.5pt !important;
+                font-size: 14.5pt !important;
                 line-height: 1.55 !important;
             }
         }
@@ -642,7 +642,9 @@
     let deferredInstallPrompt = null;
     let isReaderOpen = false;
     let hasPendingXmlUpdate = false;
+    let suppressNextPopstate = false;
 
+    // Installable PWA Prompt Handler
     window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
@@ -663,6 +665,7 @@
         document.getElementById('btn-install').classList.add('hidden');
     });
 
+    // Inline Service Worker: caches app shell & XML and checks network for updates
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         const swCode = `
             const CACHE_NAME = '${CACHE_NAME}';
@@ -731,6 +734,7 @@
     window.addEventListener('offline', () => updateNetworkBadge());
     updateNetworkBadge();
 
+    // ===== Auto-scroll + bottom control bar =====
     const BAR_AUTOHIDE_MS = 3500;
     const RESUME_DELAY_MS = 1200;
     const bottomScrollBar = document.getElementById('bottom-scroll-bar');
@@ -1195,7 +1199,19 @@
         await syncLatestXML(false);
     }
 
+    // History Stack Management:
+    // - Home (Index) has a root entry + active home entry so pressing Back on Home exits the app,
+    //   while pressing Back inside a chapter returns to Home instead of exiting.
+    function initHomeHistory() {
+        const baseUrl = window.location.pathname + window.location.search;
+        if (!history.state || !history.state.homeView) {
+            history.replaceState({ homeRoot: true }, '', baseUrl);
+            history.pushState({ homeView: true }, '', baseUrl);
+        }
+    }
+
     function renderIndex() {
+        initHomeHistory();
         stopAutoScroll();
         currentChapterId = null;
         const list = document.getElementById('chapter-list');
@@ -1219,10 +1235,30 @@
             list.appendChild(card);
         });
 
-        showIndex(false);
+        applyIndexUI(false);
     }
 
-    function openChapter(id) {
+    function applyIndexUI(scrollToTop = true) {
+        stopAutoScroll();
+        currentChapterId = null;
+        isReaderOpen = false;
+        bottomScrollBar.classList.add('hidden');
+        hideBar();
+
+        if (hasPendingXmlUpdate) {
+            hasPendingXmlUpdate = false;
+            updateNetworkBadge();
+        }
+
+        document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
+        document.getElementById('reader-view').classList.add('hidden');
+        document.getElementById('index-view').classList.remove('hidden');
+        document.getElementById('btn-back').classList.add('hidden');
+        lastScrollY = 0;
+        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openChapter(id, push = true) {
         stopAutoScroll();
         const ch = chaptersData[id];
         if (!ch) return;
@@ -1267,28 +1303,23 @@
 
         lastScrollY = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        history.pushState({ chapterId: id }, '', `#chapter-${id}`);
+        if (push) {
+            history.pushState({ chapterId: id }, '', `#chapter-${id}`);
+        }
     }
 
-    function showIndex(push = true) {
-        stopAutoScroll();
-        currentChapterId = null;
-        isReaderOpen = false;
-        bottomScrollBar.classList.add('hidden');
-        hideBar();
-
-        if (hasPendingXmlUpdate) {
-            hasPendingXmlUpdate = false;
-            updateNetworkBadge();
+    function showIndex() {
+        if (!isReaderOpen) return;
+        // જો history માં chapter entry હોય તો back() દ્વારા homeView પર પાછા જવું
+        if (history.state && typeof history.state.chapterId === 'number') {
+            history.back();
+        } else {
+            const baseUrl = window.location.pathname + window.location.search;
+            suppressNextPopstate = true;
+            history.replaceState({ homeView: true }, '', baseUrl);
+            applyIndexUI(true);
+            setTimeout(() => { suppressNextPopstate = false; }, 50);
         }
-
-        document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
-        document.getElementById('reader-view').classList.add('hidden');
-        document.getElementById('index-view').classList.remove('hidden');
-        document.getElementById('btn-back').classList.add('hidden');
-        lastScrollY = 0;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        if (push) history.pushState({}, '', window.location.pathname);
     }
 
     const MODE_KEY = 'namavali_display_mode';
@@ -1391,11 +1422,28 @@
     window.addEventListener('afterprint', removePrintLayout);
 
     window.addEventListener('popstate', (e) => {
+        if (suppressNextPopstate) return;
         stopAutoScroll();
-        if (e.state && typeof e.state.chapterId === 'number') {
-            openChapter(e.state.chapterId);
-        } else {
-            showIndex(false);
+
+        const state = e.state;
+        if (state && typeof state.chapterId === 'number') {
+            openChapter(state.chapterId, false);
+            return;
+        }
+
+        // જો Reader માંથી Back કર્યા હોય તો Home/Index પર લાવો અને homeView સ્ટેટ સક્રિય રાખો
+        if (isReaderOpen) {
+            const baseUrl = window.location.pathname + window.location.search;
+            if (!state || !state.homeView) {
+                history.pushState({ homeView: true }, '', baseUrl);
+            }
+            applyIndexUI(true);
+            return;
+        }
+
+        // જો પહેલેથી Home/Index માં હોવ અને Back કરો (homeRoot પર પહોંચો) તો એપ બંધ થવા દો
+        if (!state || state.homeRoot) {
+            return;
         }
     });
 
