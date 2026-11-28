@@ -162,8 +162,8 @@
             background-color: var(--accent);
             color: #fff;
             border-color: var(--accent);
-            padding: 7px 12px;
-            font-size: 0.88rem;
+            padding: 7px 14px;
+            font-size: 0.9rem;
         }
 
         .btn-pdf:hover {
@@ -204,6 +204,27 @@
             padding: 0 12px;
         }
 
+        /* Home Language Selector Bar */
+        .home-language-bar {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .home-language-label {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+
         /* Index Cards */
         .index-grid {
             display: grid;
@@ -215,13 +236,13 @@
             background-color: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: 10px;
-            padding: 15px;
+            padding: 16px;
             cursor: pointer;
             box-shadow: var(--shadow);
             transition: transform 0.15s ease, border-color 0.15s ease;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
+            justify-content: center;
             gap: 6px;
         }
 
@@ -231,34 +252,16 @@
         }
 
         .chapter-card h2 {
-            font-size: 1.1rem;
+            font-size: 1.12rem;
             color: var(--accent);
             line-height: 1.4;
         }
 
         .chapter-card .en-sub {
             font-family: 'Lora', serif;
-            font-size: 0.9rem;
+            font-size: 0.92rem;
             color: var(--text-secondary);
             font-style: italic;
-        }
-
-        .chapter-card .source-tag {
-            font-size: 0.75rem;
-            color: var(--accent);
-            opacity: 0.85;
-            margin-top: 2px;
-        }
-
-        .chapter-card .meta {
-            font-size: 0.78rem;
-            color: var(--text-secondary);
-            border-top: 1px dashed var(--border-color);
-            padding-top: 6px;
-            margin-top: 4px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
         }
 
         /* Reader Header & Toolbar */
@@ -291,7 +294,7 @@
             align-items: center;
             justify-content: center;
             gap: 10px;
-            margin-top: 12px;
+            margin-top: 10px;
         }
 
         /* Language switch: one pill with three segments */
@@ -422,7 +425,7 @@
             padding: 10px 14px;
             display: flex;
             flex-direction: column;
-            gap: 3px;
+            gap: 4px;
         }
 
         .eng-text {
@@ -431,6 +434,7 @@
             font-weight: 600;
             color: var(--text-primary);
             word-break: break-word;
+            white-space: pre-line;
         }
 
         .guj-text {
@@ -438,6 +442,7 @@
             font-weight: 600;
             color: var(--text-secondary);
             word-break: break-word;
+            white-space: pre-line;
         }
 
         /* Display Modes */
@@ -472,6 +477,7 @@
             }
 
             header,
+            .home-language-bar,
             .reader-actions,
             .bottom-scroll-bar,
             .search-bar,
@@ -604,6 +610,14 @@
 
     <!-- Index View -->
     <div id="index-view" class="hidden">
+        <div class="home-language-bar">
+            <span class="home-language-label">તમારે કઈ લેંગ્વેજમાં વાંચવું છે?</span>
+            <div class="mode-switch" role="group" aria-label="ભાષા / Language">
+                <button id="btn-both" class="mode-btn active" aria-pressed="true" onclick="setMode('both')">Eng + ગુજ</button>
+                <button id="btn-guj" class="mode-btn" aria-pressed="false" onclick="setMode('guj')">ગુજરાતી</button>
+                <button id="btn-eng" class="mode-btn" aria-pressed="false" onclick="setMode('eng')">English</button>
+            </div>
+        </div>
         <div class="index-grid" id="chapter-list"></div>
     </div>
 
@@ -614,15 +628,10 @@
             <div class="en-title" id="reader-title-eng"></div>
 
             <div class="reader-actions">
-                <div class="mode-switch" role="group" aria-label="ભાષા / Language">
-                    <button id="btn-both" class="mode-btn active" aria-pressed="true" onclick="setMode('both')">Eng + ગુજ</button>
-                    <button id="btn-guj" class="mode-btn" aria-pressed="false" onclick="setMode('guj')">ગુજરાતી</button>
-                    <button id="btn-eng" class="mode-btn" aria-pressed="false" onclick="setMode('eng')">English</button>
-                </div>
                 <button class="btn btn-pdf" onclick="downloadCurrentChapterPDF()">📥 PDF</button>
             </div>
 
-            <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()" onfocus="stopAutoScroll()">
+            <input type="text" id="search-input" class="search-bar" placeholder="નામ / શ્લોક શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()" onfocus="stopAutoScroll()">
         </div>
         <div class="content-list" id="verses-container"></div>
     </div>
@@ -639,14 +648,12 @@
 </div>
 
 <script>
-    // બધી XML ફાઇલોની યાદી (નવી XML ફાઇલ ઉમેરો તો અહીં નામ ઉમેરી શકો છો;
-    // જો સર્વર/લોકલ ડાયરેક્ટરી લિસ્ટિંગ મળે તો અન્ય .xml ફાઇલો પણ આપોઆપ શોધાશે)
     const XML_FILES = [
         'સર્વમંગલાદિ_નામાવલી.xml',
         'સર્વમંગલ_સ્તોત્રમ્.xml'
     ];
     const XML_LIST_STORAGE_KEY = 'known_xml_files_v1';
-    const CACHE_NAME = 'namavali-sangrah-v4';
+    const CACHE_NAME = 'namavali-sangrah-v5';
     const XML_STORAGE_PREFIX = 'cached_xml_file_v1_';
 
     let chaptersData = [];
@@ -1101,6 +1108,63 @@
         return processed.split(/(\s+)/).map(part => convertWord(part)).join('');
     }
 
+    // શ્લોકોની પંક્તિઓને એક જ કાર્ડમાં જોડવાનું ફંક્શન (જ્યાં શ્લોકનો અંત ॥૧॥ કે ।।૧।। જેવા અંક સાથે થાય ત્યાં એક શ્લોક પૂરો થાય)
+    function groupContentIntoCards(rawContent, cleanTitle) {
+        const rawLines = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        const cards = [];
+        let pendingShlokaLines = [];
+
+        const isVerseEndMarker = (line) => {
+            // સંસ્કૃત/ગુજરાતી શ્લોક અંત ચિહ્ન: ॥૧॥, ।।૧।।, ||1||, ॥૧૦૮॥ વગેરે
+            return /(?:॥|।।|\|\|)[\s]*[૦-૯0-9રપ]+[\s]*(?:॥|।।|\|\|)[\s]*$/.test(line);
+        };
+
+        const isNumberedNamavaliLine = (line) => {
+            // ૧. ૐ ... અથવા ૧. ...
+            return /^[૦-૯0-9રપ]+\.\s/.test(line);
+        };
+
+        const isHeadingLine = (line) => {
+            if (line.replace(/।/g, '').trim() === cleanTitle) return true;
+            if (/^॥\s*અથ\s+.+\s*॥$/.test(line)) return true;
+            return false;
+        };
+
+        for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i];
+            if (i === 0 && line.replace(/।/g, '').trim() === cleanTitle) continue;
+
+            if (isHeadingLine(line)) {
+                if (pendingShlokaLines.length > 0) {
+                    cards.push(pendingShlokaLines.join('\n'));
+                    pendingShlokaLines = [];
+                }
+                cards.push(line);
+                continue;
+            }
+
+            // જો નામાવલીની નંબરવાળી લાઇન હોય તો તે અલગ કાર્ડમાં
+            if (isNumberedNamavaliLine(line) && pendingShlokaLines.length === 0) {
+                cards.push(line);
+                continue;
+            }
+
+            // બાકી શ્લોક/મંત્રની પંક્તિઓને એક જ શ્લોક કાર્ડમાં ભેગી કરવી
+            pendingShlokaLines.push(line);
+
+            if (isVerseEndMarker(line)) {
+                cards.push(pendingShlokaLines.join('\n'));
+                pendingShlokaLines = [];
+            }
+        }
+
+        if (pendingShlokaLines.length > 0) {
+            cards.push(pendingShlokaLines.join('\n'));
+        }
+
+        return cards;
+    }
+
     function parseXMLToChapters(xmlText, fileName) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
@@ -1112,21 +1176,16 @@
             throw new Error(`${fileName} માં પ્રકરણ મળ્યા નથી.`);
         }
 
-        const bookLabel = fileName.replace(/\.xml$/i, '').replace(/_/g, ' ');
-
         return Array.from(chapters).map((ch, idx) => {
             const nameNode = ch.getElementsByTagName('chapter_name')[0];
             const contentNode = ch.getElementsByTagName('content')[0];
             const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
             const rawContent = contentNode ? contentNode.textContent.trim() : '';
-            const lineCount = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0).length;
             return {
                 uid: `${fileName}::${idx}`,
                 fileName,
-                bookLabel,
                 title,
-                rawContent,
-                lineCount
+                rawContent
             };
         });
     }
@@ -1158,7 +1217,6 @@
         return Promise.resolve(null);
     }
 
-    // જો સર્વર/સ્થાનિક સર્વર ડાયરેક્ટરી લિસ્ટિંગ આપે તો વધારાની .xml ફાઇલો આપોઆપ શોધવી
     async function discoverExtraXmlFiles() {
         const discovered = new Set(getKnownXmlFiles());
         try {
@@ -1184,18 +1242,24 @@
 
     function mergeAndApplyChapters(fileChaptersMap, markUpdated = false) {
         const merged = [];
-        for (const [fileName, chList] of fileChaptersMap.entries()) {
-            chList.forEach(item => {
-                merged.push({
-                    ...item,
-                    id: merged.length
-                });
-            });
+        for (const [, chList] of fileChaptersMap.entries()) {
+            chList.forEach(item => merged.push(item));
         }
 
         if (merged.length === 0) return;
 
-        chaptersData = merged;
+        // હોમપેજ પર આલ્ફાબેટ પ્રમાણે (ગુજરાતી/અક્ષરક્રમ મુજબ) સોર્ટ કરવું
+        merged.sort((a, b) => {
+            const titleA = a.title.replace(/^[॥\s]+|[॥।\s]+$/g, '').trim();
+            const titleB = b.title.replace(/^[॥\s]+|[॥।\s]+$/g, '').trim();
+            return titleA.localeCompare(titleB, ['gu', 'hi', 'en'], { sensitivity: 'base' });
+        });
+
+        chaptersData = merged.map((item, idx) => ({
+            ...item,
+            id: idx
+        }));
+
         document.getElementById('status').classList.add('hidden');
 
         if (markUpdated) {
@@ -1236,7 +1300,7 @@
                 if (previousXml !== null && previousXml.trim() !== freshXmlText.trim()) {
                     anyChanged = true;
                 }
-                saveXmlToLocalAndCache(freshXmlText, freshXmlText);
+                saveXmlToLocalAndCache(fileName, freshXmlText);
                 fileChaptersMap.set(fileName, parsedFresh);
                 anyLoaded = true;
             } catch (_) {
@@ -1303,20 +1367,13 @@
         list.innerHTML = '';
 
         chaptersData.forEach(ch => {
-            const cleanTitle = ch.title.replace(/।/g, '').trim();
+            const cleanTitle = ch.title.replace(/^[॥\s]+|[॥।\s]+$/g, '').trim();
             const card = document.createElement('div');
             card.className = 'chapter-card';
             card.onclick = () => openChapter(ch.id);
             card.innerHTML = `
-                <div>
-                    <h2>${cleanTitle}</h2>
-                    <div class="en-sub">${transliterateGujarati(cleanTitle)}</div>
-                    <div class="source-tag">📄 ${ch.fileName}</div>
-                </div>
-                <div class="meta">
-                    <span>${ch.lineCount} પંક્તિ / નામ</span>
-                    <span>વાંચો →</span>
-                </div>
+                <h2>${cleanTitle}</h2>
+                <div class="en-sub">${transliterateGujarati(cleanTitle)}</div>
             `;
             list.appendChild(card);
         });
@@ -1353,7 +1410,7 @@
         isReaderOpen = true;
         bottomScrollBar.classList.remove('hidden');
 
-        const cleanTitle = ch.title.replace(/।/g, '').trim();
+        const cleanTitle = ch.title.replace(/^[॥\s]+|[॥।\s]+$/g, '').trim();
         currentChapterTitle = cleanTitle;
         document.title = cleanTitle;
 
@@ -1364,19 +1421,17 @@
         const container = document.getElementById('verses-container');
         container.innerHTML = '';
 
-        const lines = ch.rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        const blocks = groupContentIntoCards(ch.rawContent, cleanTitle);
 
-        lines.forEach((line, index) => {
-            if (index === 0 && line.replace(/।/g, '').trim() === cleanTitle) return;
-
+        blocks.forEach((blockText) => {
             const card = document.createElement('div');
             card.className = 'verse-card';
-            const engLine = transliterateGujarati(line);
+            const engBlock = transliterateGujarati(blockText);
 
-            card.dataset.search = (line + ' ' + engLine).toLowerCase();
+            card.dataset.search = (blockText + ' ' + engBlock).toLowerCase();
             card.innerHTML = `
-                <div class="eng-text" style="font-size:${(currentFontSize * 0.9).toFixed(2)}rem">${engLine}</div>
-                <div class="guj-text" style="font-size:${currentFontSize}rem">${line}</div>
+                <div class="eng-text" style="font-size:${(currentFontSize * 0.9).toFixed(2)}rem">${engBlock}</div>
+                <div class="guj-text" style="font-size:${currentFontSize}rem">${blockText}</div>
             `;
             container.appendChild(card);
         });
