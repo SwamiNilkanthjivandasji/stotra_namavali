@@ -78,7 +78,7 @@
             color: var(--text-primary);
             font-family: 'Noto Serif Gujarati', serif;
             line-height: 1.7;
-            padding-bottom: 24px;
+            padding-bottom: 76px;
             overflow-x: hidden;
         }
 
@@ -296,7 +296,7 @@
             border-color: var(--accent);
         }
 
-        /* Bottom Auto-Scroll Bar (shows on scroll down, hides on scroll up) */
+        /* Bottom Auto-Scroll Bar */
         .bottom-scroll-bar {
             position: fixed;
             bottom: 12px;
@@ -406,12 +406,14 @@
 
         /* Print / Save as PDF Styling */
         @page {
-            margin: 12mm;
+            size: A4 portrait;
+            margin: 14mm 12mm;
         }
 
         @media print {
             @page {
-                margin: 12mm;
+                size: A4 portrait;
+                margin: 14mm 12mm;
             }
 
             header,
@@ -424,8 +426,8 @@
             }
 
             body {
-                background-color: #fff !important;
-                color: #000 !important;
+                background-color: #ffffff !important;
+                color: #2b1f1a !important;
                 padding: 0 !important;
                 margin: 0 !important;
                 line-height: 1.45 !important;
@@ -437,36 +439,74 @@
                 padding: 0 !important;
             }
 
+            /* PDF Title Banner: Centered with ornamental rules */
             .reader-header {
-                background-color: #fff !important;
-                border: none !important;
+                background-color: #fbf5e6 !important;
+                border: 1.5px solid #c7b089 !important;
+                border-radius: 10px !important;
                 box-shadow: none !important;
-                padding: 0 0 8px 0 !important;
-                margin-bottom: 8px !important;
+                padding: 12px 16px !important;
+                margin-bottom: 12px !important;
+                text-align: center !important;
+            }
+
+            .reader-header h1 {
+                color: #6d340d !important;
+                font-size: 16pt !important;
+                font-weight: 700 !important;
+                text-align: center !important;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+            }
+
+            .reader-header h1::before,
+            .reader-header h1::after {
+                content: "✦";
+                color: #8b4513;
+                font-size: 11pt;
+            }
+
+            .reader-header .en-title {
+                color: #6e5849 !important;
+                font-size: 10.5pt !important;
+                font-style: italic !important;
+                text-align: center !important;
+                margin-top: 3px !important;
             }
 
             .content-list {
-                gap: 2px !important;
+                gap: 5px !important;
             }
 
+            /* Elegant Sepia-tinted Card without harsh separator lines */
             .verse-card {
-                background-color: #fff !important;
-                border: none !important;
-                border-radius: 0 !important;
+                background-color: #fdfaf2 !important;
+                border: 1px solid #e6d8be !important;
+                border-left: 3px solid #8b4513 !important;
+                border-radius: 6px !important;
                 box-shadow: none !important;
-                padding: 2px 0 !important;
+                padding: 5px 10px !important;
                 gap: 1px !important;
                 break-inside: avoid;
             }
 
             .eng-text {
-                color: #000 !important;
+                color: #2b1f1a !important;
                 font-size: 10.5pt !important;
+                font-weight: 600 !important;
             }
 
             .guj-text {
-                color: #111 !important;
-                font-size: 11.5pt !important;
+                color: #5c4638 !important;
+                font-size: 11.2pt !important;
+                font-weight: 600 !important;
+            }
+
+            body.mode-guj .guj-text {
+                color: #2b1f1a !important;
+                font-size: 11.8pt !important;
             }
         }
     </style>
@@ -516,7 +556,7 @@
 </div>
 
 <!-- Bottom Auto-Scroll Control Bar -->
-<div id="bottom-scroll-bar" class="bottom-scroll-bar hidden">
+<div id="bottom-scroll-bar" class="bottom-scroll-bar hidden" onpointerdown="keepBarTemporarily(2500)">
     <button id="btn-autoscroll" class="btn btn-scroll" onclick="toggleAutoScroll()">▶ ઓટો સ્ક્રોલ</button>
     <div class="scroll-slider-wrap">
         <label for="speed-slider">સ્પીડ:</label>
@@ -613,8 +653,10 @@
     window.addEventListener('offline', updateNetworkBadge);
     updateNetworkBadge();
 
-    // Bottom Scroll Bar Show on Scroll Down, Hide on Scroll Up
+    // Bottom Bar Visibility Logic
     let lastScrollY = window.scrollY;
+    let barHideTimer = null;
+    let barInteractionLockUntil = 0;
     const bottomScrollBar = document.getElementById('bottom-scroll-bar');
 
     function setBottomBarVisible(show) {
@@ -625,6 +667,27 @@
         }
     }
 
+    function showBarForDuration(ms) {
+        if (!isReaderOpen) return;
+        if (barHideTimer) {
+            clearTimeout(barHideTimer);
+            barHideTimer = null;
+        }
+        setBottomBarVisible(true);
+        if (ms > 0) {
+            barHideTimer = setTimeout(() => {
+                if (Date.now() >= barInteractionLockUntil) {
+                    setBottomBarVisible(false);
+                }
+            }, ms);
+        }
+    }
+
+    function keepBarTemporarily(ms) {
+        barInteractionLockUntil = Date.now() + ms;
+        showBarForDuration(ms);
+    }
+
     window.addEventListener('scroll', () => {
         const currentY = window.scrollY;
         if (!isReaderOpen) {
@@ -633,12 +696,12 @@
             return;
         }
 
-        const delta = currentY - lastScrollY;
-        if (currentY > 70 && delta > 3) {
-            // નીચે સ્ક્રોલ કરે છે -> બોટમ બાર શો કરો
-            setBottomBarVisible(true);
-        } else if (delta < -3 || currentY <= 40) {
-            // ઉપર સ્ક્રોલ કરે છે -> બોટમ બાર હાઇડ કરો
+        const delta = Math.abs(currentY - lastScrollY);
+        if (delta > 1 && Date.now() >= barInteractionLockUntil) {
+            if (barHideTimer) {
+                clearTimeout(barHideTimer);
+                barHideTimer = null;
+            }
             setBottomBarVisible(false);
         }
 
@@ -662,11 +725,13 @@
     function updateSpeed(val) {
         scrollSpeedLevel = parseFloat(val);
         document.getElementById('speed-display').textContent = scrollSpeedLevel;
+        keepBarTemporarily(2000);
     }
 
     function toggleAutoScroll() {
         if (isAutoScrolling) {
             stopAutoScroll();
+            showBarForDuration(0);
         } else {
             startAutoScroll();
         }
@@ -681,6 +746,9 @@
         const btn = document.getElementById('btn-autoscroll');
         btn.textContent = '⏸ રોકો';
         btn.classList.add('scrolling');
+
+        barInteractionLockUntil = 0;
+        showBarForDuration(2000);
 
         function step(now) {
             if (!isAutoScrolling) return;
@@ -709,6 +777,10 @@
         if (scrollRafId) {
             cancelAnimationFrame(scrollRafId);
             scrollRafId = null;
+        }
+        if (barHideTimer) {
+            clearTimeout(barHideTimer);
+            barHideTimer = null;
         }
         const btn = document.getElementById('btn-autoscroll');
         if (btn) {
@@ -929,7 +1001,6 @@
 
         isReaderOpen = true;
         bottomScrollBar.classList.remove('hidden');
-        setBottomBarVisible(false);
 
         const cleanTitle = ch.title.replace(/।/g, '').trim();
         currentChapterTitle = cleanTitle;
@@ -962,6 +1033,10 @@
         document.getElementById('index-view').classList.add('hidden');
         document.getElementById('reader-view').classList.remove('hidden');
         document.getElementById('btn-back').classList.remove('hidden');
+
+        barInteractionLockUntil = Date.now() + 800;
+        showBarForDuration(0);
+
         lastScrollY = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
         history.pushState({ chapterId: id }, '', `#chapter-${id}`);
@@ -1011,12 +1086,11 @@
     function downloadCurrentChapterPDF() {
         stopAutoScroll();
         const previousTitle = document.title;
-        if (currentChapterTitle) {
-            document.title = currentChapterTitle;
-        }
+        // બ્રાઉઝર ટાઇટલ હેડરમાં ન છપાય તે માટે ખાલી રાખવું
+        document.title = '\u200B';
         window.print();
         setTimeout(() => {
-            document.title = previousTitle;
+            document.title = previousTitle || currentChapterTitle || 'નામાવલી અને સ્તોત્ર સંગ્રહ';
         }, 1000);
     }
 
