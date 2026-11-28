@@ -111,6 +111,12 @@
             background-color: var(--accent-hover);
         }
 
+        .btn-scroll.scrolling {
+            background-color: #2e6f40;
+            color: #fff;
+            border-color: #2e6f40;
+        }
+
         /* Main Container */
         .container {
             max-width: 920px;
@@ -200,6 +206,42 @@
             margin-top: 10px;
         }
 
+        /* Auto-Scroll Speed Slider Box */
+        .scroll-box {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 8px 12px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+
+        .scroll-slider-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        input[type="range"].speed-slider {
+            width: 130px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .speed-val {
+            min-width: 28px;
+            text-align: center;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
         .search-bar {
             width: 100%;
             padding: 9px 12px;
@@ -280,6 +322,7 @@
 
             header,
             .reader-actions,
+            .scroll-box,
             .search-bar,
             #index-view,
             #status {
@@ -312,7 +355,6 @@
                 gap: 2px !important;
             }
 
-            /* દરેક નામ પછી કોઈ લાઇન/બોર્ડર ન આવે */
             .verse-card {
                 background-color: #fff !important;
                 border: none !important;
@@ -371,6 +413,16 @@
                 <button class="btn btn-pdf" onclick="downloadCurrentChapterPDF()">📥 PDF</button>
             </div>
 
+            <!-- Auto Scroll & Speed Slider -->
+            <div class="scroll-box">
+                <button id="btn-autoscroll" class="btn btn-scroll" onclick="toggleAutoScroll()">▶ ઓટો સ્ક્રોલ</button>
+                <div class="scroll-slider-wrap">
+                    <label for="speed-slider">સ્પીડ:</label>
+                    <input id="speed-slider" class="speed-slider" type="range" min="1" max="10" step="0.5" value="2.5" oninput="updateSpeed(this.value)">
+                    <span id="speed-display" class="speed-val">2.5</span>
+                </div>
+            </div>
+
             <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()">
         </div>
         <div class="content-list" id="verses-container"></div>
@@ -382,6 +434,83 @@
     let chaptersData = [];
     let currentChapterTitle = '';
     let currentFontSize = 1.15;
+
+    // Smooth Auto-Scroll State (pixels per second)
+    let isAutoScrolling = false;
+    let scrollSpeedLevel = 2.5; // 1 to 10
+    let scrollRafId = null;
+    let lastFrameTime = null;
+    let exactScrollY = 0;
+
+    function levelToPxPerSec(level) {
+        // 1 -> ~14 px/sec (ખૂબ ધીમું), 10 -> ~140 px/sec (ઝડપી)
+        return level * 14;
+    }
+
+    function updateSpeed(val) {
+        scrollSpeedLevel = parseFloat(val);
+        document.getElementById('speed-display').textContent = scrollSpeedLevel;
+    }
+
+    function toggleAutoScroll() {
+        if (isAutoScrolling) {
+            stopAutoScroll();
+        } else {
+            startAutoScroll();
+        }
+    }
+
+    function startAutoScroll() {
+        isAutoScrolling = true;
+        exactScrollY = window.scrollY;
+        lastFrameTime = performance.now();
+
+        const btn = document.getElementById('btn-autoscroll');
+        btn.textContent = '⏸ રોકો';
+        btn.classList.add('scrolling');
+
+        function step(now) {
+            if (!isAutoScrolling) return;
+
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+            lastFrameTime = now;
+
+            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            if (maxScroll <= 0 || exactScrollY >= maxScroll - 1) {
+                stopAutoScroll();
+                return;
+            }
+
+            exactScrollY += levelToPxPerSec(scrollSpeedLevel) * dt;
+            window.scrollTo(0, exactScrollY);
+
+            scrollRafId = requestAnimationFrame(step);
+        }
+
+        scrollRafId = requestAnimationFrame(step);
+    }
+
+    function stopAutoScroll() {
+        isAutoScrolling = false;
+        if (scrollRafId) {
+            cancelAnimationFrame(scrollRafId);
+            scrollRafId = null;
+        }
+        const btn = document.getElementById('btn-autoscroll');
+        if (btn) {
+            btn.textContent = '▶ ઓટો સ્ક્રોલ';
+            btn.classList.remove('scrolling');
+        }
+    }
+
+    // યુઝર મેન્યુઅલી ટચ/વ્હીલથી સ્ક્રોલ કરે તો sub-pixel position સિંક રાખવી
+    window.addEventListener('wheel', () => {
+        if (isAutoScrolling) exactScrollY = window.scrollY;
+    }, { passive: true });
+
+    window.addEventListener('touchstart', () => {
+        if (isAutoScrolling) exactScrollY = window.scrollY;
+    }, { passive: true });
 
     // PDF મુજબ Phonetic Gujarati-to-English Transliteration Engine
     function transliterateGujarati(text) {
@@ -539,6 +668,7 @@
     }
 
     function renderIndex() {
+        stopAutoScroll();
         const list = document.getElementById('chapter-list');
         list.innerHTML = '';
 
@@ -564,6 +694,7 @@
     }
 
     function openChapter(id) {
+        stopAutoScroll();
         const ch = chaptersData[id];
         if (!ch) return;
 
@@ -603,6 +734,7 @@
     }
 
     function showIndex(push = true) {
+        stopAutoScroll();
         document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
         document.getElementById('reader-view').classList.add('hidden');
         document.getElementById('index-view').classList.remove('hidden');
@@ -638,6 +770,7 @@
     }
 
     function downloadCurrentChapterPDF() {
+        stopAutoScroll();
         const previousTitle = document.title;
         if (currentChapterTitle) {
             document.title = currentChapterTitle;
@@ -649,6 +782,7 @@
     }
 
     window.addEventListener('popstate', (e) => {
+        stopAutoScroll();
         if (e.state && typeof e.state.chapterId === 'number') {
             openChapter(e.state.chapterId);
         } else {
