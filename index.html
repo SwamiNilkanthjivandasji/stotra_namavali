@@ -274,9 +274,49 @@
         .reader-actions {
             display: flex;
             flex-wrap: wrap;
+            align-items: center;
             justify-content: center;
-            gap: 6px;
-            margin-top: 10px;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        /* Language switch: one pill with three segments */
+        .mode-switch {
+            display: inline-flex;
+            align-items: stretch;
+            max-width: 100%;
+            padding: 3px;
+            gap: 2px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+        }
+
+        .mode-btn {
+            min-height: 34px;
+            padding: 5px 14px;
+            border: 0;
+            border-radius: 999px;
+            background: transparent;
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .mode-btn:hover { color: var(--accent); }
+
+        .mode-btn.active {
+            background-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 1px 3px rgba(59, 47, 47, 0.25);
+        }
+
+        @media (max-width: 400px) {
+            .mode-btn { padding: 5px 10px; font-size: 0.82rem; }
         }
 
         .search-bar {
@@ -404,16 +444,22 @@
             color: var(--text-secondary);
         }
 
-        /* Print / Save as PDF Styling */
+        /* Print / Save as PDF Styling
+           The browser prints its own header (date/title) and footer (URL/page no.)
+           inside the @page margin. With margin: 0 there is no such area, so they
+           disappear. The visual page margins are recreated below with spacer blocks
+           that repeat on every printed page. */
+        #print-root { display: none; }
+
         @page {
             size: A4 portrait;
-            margin: 14mm 12mm;
+            margin: 0;
         }
 
         @media print {
             @page {
                 size: A4 portrait;
-                margin: 14mm 12mm;
+                margin: 0;
             }
 
             header,
@@ -438,6 +484,24 @@
                 margin: 0 !important;
                 padding: 0 !important;
             }
+
+            /* The on-screen reader is replaced by #print-root (built in JS just before
+               printing): a table whose thead/tfoot are empty spacers. Browsers repeat
+               those on every page, which gives each page its top/bottom margin. */
+            #reader-view { display: none !important; }
+
+            #print-root { display: block; }
+
+            .print-table {
+                width: calc(100% - 24mm);
+                margin: 0 12mm;
+                border-collapse: collapse;
+            }
+
+            .print-table td { padding: 0; }
+            .print-table tbody td { padding-bottom: 5px; }
+            .print-table tr { break-inside: avoid; }
+            .print-gap { height: 14mm; }
 
             /* PDF Title Banner: Centered with ornamental rules */
             .reader-header {
@@ -543,20 +607,22 @@
             <div class="en-title" id="reader-title-eng"></div>
 
             <div class="reader-actions">
-                <button id="btn-both" class="btn active" onclick="setMode('both')">English + ગુજરાતી</button>
-                <button id="btn-guj" class="btn" onclick="setMode('guj')">ફક્ત ગુજરાતી</button>
-                <button id="btn-eng" class="btn" onclick="setMode('eng')">Only English</button>
+                <div class="mode-switch" role="group" aria-label="ભાષા / Language">
+                    <button id="btn-both" class="mode-btn active" aria-pressed="true" onclick="setMode('both')">Eng + ગુજ</button>
+                    <button id="btn-guj" class="mode-btn" aria-pressed="false" onclick="setMode('guj')">ગુજરાતી</button>
+                    <button id="btn-eng" class="mode-btn" aria-pressed="false" onclick="setMode('eng')">English</button>
+                </div>
                 <button class="btn btn-pdf" onclick="downloadCurrentChapterPDF()">📥 PDF</button>
             </div>
 
-            <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()">
+            <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()" onfocus="stopAutoScroll()">
         </div>
         <div class="content-list" id="verses-container"></div>
     </div>
 </div>
 
 <!-- Bottom Auto-Scroll Control Bar -->
-<div id="bottom-scroll-bar" class="bottom-scroll-bar hidden" onpointerdown="keepBarTemporarily(2500)">
+<div id="bottom-scroll-bar" class="bottom-scroll-bar hidden">
     <button id="btn-autoscroll" class="btn btn-scroll" onclick="toggleAutoScroll()">▶ ઓટો સ્ક્રોલ</button>
     <div class="scroll-slider-wrap">
         <label for="speed-slider">સ્પીડ:</label>
@@ -653,141 +719,220 @@
     window.addEventListener('offline', updateNetworkBadge);
     updateNetworkBadge();
 
-    // Bottom Bar Visibility Logic
-    let lastScrollY = window.scrollY;
-    let barHideTimer = null;
-    let barInteractionLockUntil = 0;
+    // ===== Auto-scroll + bottom control bar =====
+    // How it behaves:
+    //  - Scrolling is time-based and keeps its own sub-pixel position, so slow speeds
+    //    stay smooth (no re-syncing from scroll events, which caused stutter before).
+    //  - Touching / wheel / keyboard scrolling pauses it; it continues by itself
+    //    RESUME_DELAY_MS after the reader stops.
+    //  - While running, the control bar tucks away after a few seconds so it never
+    //    covers the text. Tap anywhere on the page to bring it back (Stop / speed).
+    //  - Idle: bar hides when you scroll down, returns when you scroll up / reach top or bottom.
+    //  - Screen stays awake while it runs (Wake Lock, where the browser supports it).
+    const BAR_AUTOHIDE_MS = 3500;
+    const RESUME_DELAY_MS = 1200;
     const bottomScrollBar = document.getElementById('bottom-scroll-bar');
 
-    function setBottomBarVisible(show) {
-        if (!isReaderOpen || !show) {
-            bottomScrollBar.classList.remove('visible');
-        } else {
-            bottomScrollBar.classList.add('visible');
-        }
-    }
+    let isAutoScrolling = false;
+    let scrollSpeedLevel = 2.5;
+    let scrollRafId = null;
+    let lastFrameTime = 0;
+    let exactScrollY = 0;      // our own sub-pixel position
+    let expectedScrollY = 0;   // where we last put the page; a different reading = someone else moved it
+    let holdUntil = 0;         // paused by the reader's own scrolling until this timestamp
+    let touchActive = false;
+    let wakeLock = null;
 
-    function showBarForDuration(ms) {
-        if (!isReaderOpen) return;
+    let barHideTimer = null;
+    let barHeld = false;       // finger/mouse is down on the bar (e.g. dragging the slider)
+    let lastScrollY = window.scrollY;
+
+    function clearBarTimer() {
         if (barHideTimer) {
             clearTimeout(barHideTimer);
             barHideTimer = null;
         }
-        setBottomBarVisible(true);
-        if (ms > 0) {
-            barHideTimer = setTimeout(() => {
-                if (Date.now() >= barInteractionLockUntil) {
-                    setBottomBarVisible(false);
-                }
-            }, ms);
-        }
     }
 
-    function keepBarTemporarily(ms) {
-        barInteractionLockUntil = Date.now() + ms;
-        showBarForDuration(ms);
-    }
-
-    window.addEventListener('scroll', () => {
-        const currentY = window.scrollY;
-        if (!isReaderOpen) {
-            setBottomBarVisible(false);
-            lastScrollY = currentY;
-            return;
-        }
-
-        const delta = Math.abs(currentY - lastScrollY);
-        if (delta > 1 && Date.now() >= barInteractionLockUntil) {
-            if (barHideTimer) {
-                clearTimeout(barHideTimer);
-                barHideTimer = null;
-            }
-            setBottomBarVisible(false);
-        }
-
-        lastScrollY = Math.max(0, currentY);
+    function showBar() {
+        if (!isReaderOpen) return;
+        bottomScrollBar.classList.add('visible');
+        clearBarTimer();
         if (isAutoScrolling) {
-            exactScrollY = currentY;
+            barHideTimer = setTimeout(() => {
+                barHideTimer = null;
+                if (barHeld) showBar(); else hideBar();
+            }, BAR_AUTOHIDE_MS);
         }
+    }
+
+    function hideBar() {
+        clearBarTimer();
+        bottomScrollBar.classList.remove('visible');
+    }
+
+    bottomScrollBar.addEventListener('pointerdown', () => { barHeld = true; showBar(); });
+    ['pointerup', 'pointercancel'].forEach(type =>
+        window.addEventListener(type, () => {
+            if (barHeld) { barHeld = false; showBar(); }
+        })
+    );
+
+    function isInteractiveTarget(el) {
+        return !!(el && el.closest && el.closest('button, input, label, a, header, #bottom-scroll-bar'));
+    }
+
+    // Tap on the text brings the bar back
+    document.addEventListener('click', (e) => {
+        if (isReaderOpen && !isInteractiveTarget(e.target)) showBar();
+    });
+
+    // Manual scrolling (not auto-scroll): hide on scroll-down, show on scroll-up / ends
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY;
+        if (isReaderOpen && !isAutoScrolling) {
+            const dy = y - lastScrollY;
+            const nearTop = y < 40;
+            const nearBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 40;
+            if (nearTop || nearBottom || dy < -2) showBar();
+            else if (dy > 2 && !barHeld) hideBar();
+        }
+        lastScrollY = y;
     }, { passive: true });
 
-    // Smooth Auto-Scroll State (pixels per second)
-    let isAutoScrolling = false;
-    let scrollSpeedLevel = 2.5;
-    let scrollRafId = null;
-    let lastFrameTime = null;
-    let exactScrollY = 0;
+    // The reader's own scrolling takes priority over auto-scroll
+    window.addEventListener('touchstart', (e) => {
+        if (!isInteractiveTarget(e.target)) touchActive = true;
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(type =>
+        window.addEventListener(type, (e) => {
+            if (touchActive && e.touches.length === 0) {
+                touchActive = false;
+                holdUntil = performance.now() + RESUME_DELAY_MS;
+            }
+        }, { passive: true })
+    );
+    window.addEventListener('wheel', () => {
+        if (isAutoScrolling) holdUntil = performance.now() + RESUME_DELAY_MS;
+    }, { passive: true });
+    window.addEventListener('keydown', (e) => {
+        if (!isAutoScrolling || isInteractiveTarget(e.target)) return;
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
+            holdUntil = performance.now() + RESUME_DELAY_MS;
+        }
+    });
+
+    function getMaxScroll() {
+        return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    }
 
     function levelToPxPerSec(level) {
         return level * 14;
     }
 
+    function setAutoButton(on) {
+        const btn = document.getElementById('btn-autoscroll');
+        if (!btn) return;
+        btn.textContent = on ? '⏸ રોકો' : '▶ ઓટો સ્ક્રોલ';
+        btn.classList.toggle('scrolling', on);
+    }
+
     function updateSpeed(val) {
         scrollSpeedLevel = parseFloat(val);
         document.getElementById('speed-display').textContent = scrollSpeedLevel;
-        keepBarTemporarily(2000);
+        showBar();
     }
 
     function toggleAutoScroll() {
-        if (isAutoScrolling) {
-            stopAutoScroll();
-            showBarForDuration(0);
-        } else {
-            startAutoScroll();
-        }
+        if (isAutoScrolling) stopAutoScroll();
+        else startAutoScroll();
     }
 
     function startAutoScroll() {
+        if (isAutoScrolling) return;
+        // Already at the end? Start again from the top.
+        if (window.scrollY >= getMaxScroll() - 1) window.scrollTo(0, 0);
+
         isAutoScrolling = true;
-        exactScrollY = window.scrollY;
-        lastScrollY = exactScrollY;
+        touchActive = false;
+        holdUntil = 0;
+        exactScrollY = expectedScrollY = window.scrollY;
         lastFrameTime = performance.now();
 
-        const btn = document.getElementById('btn-autoscroll');
-        btn.textContent = '⏸ રોકો';
-        btn.classList.add('scrolling');
+        setAutoButton(true);
+        requestWakeLock();
+        showBar();
+        scrollRafId = requestAnimationFrame(autoScrollStep);
+    }
 
-        barInteractionLockUntil = 0;
-        showBarForDuration(2000);
+    function autoScrollStep(now) {
+        if (!isAutoScrolling) return;
 
-        function step(now) {
-            if (!isAutoScrolling) return;
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+        lastFrameTime = now;
 
-            const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
-            lastFrameTime = now;
+        // Page moved by something other than us (finger, wheel, keys, scrollbar, layout change)
+        const actualY = window.scrollY;
+        if (Math.abs(actualY - expectedScrollY) > 1.5) holdUntil = now + RESUME_DELAY_MS;
 
-            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            if (maxScroll <= 0 || exactScrollY >= maxScroll - 1) {
-                stopAutoScroll();
-                return;
-            }
-
-            exactScrollY += levelToPxPerSec(scrollSpeedLevel) * dt;
-            lastScrollY = exactScrollY;
-            window.scrollTo(0, exactScrollY);
-
-            scrollRafId = requestAnimationFrame(step);
+        if (touchActive || now < holdUntil) {
+            // Follow the reader and carry on from wherever they leave the page
+            exactScrollY = expectedScrollY = actualY;
+            scrollRafId = requestAnimationFrame(autoScrollStep);
+            return;
         }
 
-        scrollRafId = requestAnimationFrame(step);
+        const maxScroll = getMaxScroll();
+        if (exactScrollY >= maxScroll - 1) {
+            stopAutoScroll();
+            return;
+        }
+
+        exactScrollY = Math.min(maxScroll, exactScrollY + levelToPxPerSec(scrollSpeedLevel) * dt);
+        window.scrollTo(0, exactScrollY);
+        expectedScrollY = exactScrollY;
+
+        scrollRafId = requestAnimationFrame(autoScrollStep);
     }
 
     function stopAutoScroll() {
+        const wasRunning = isAutoScrolling;
         isAutoScrolling = false;
         if (scrollRafId) {
             cancelAnimationFrame(scrollRafId);
             scrollRafId = null;
         }
-        if (barHideTimer) {
-            clearTimeout(barHideTimer);
-            barHideTimer = null;
-        }
-        const btn = document.getElementById('btn-autoscroll');
-        if (btn) {
-            btn.textContent = '▶ ઓટો સ્ક્રોલ';
-            btn.classList.remove('scrolling');
+        setAutoButton(false);
+        releaseWakeLock();
+        if (wasRunning) showBar();   // controls stay reachable once stopped
+    }
+
+    // Keep the screen on while auto-scrolling
+    async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || wakeLock) return;
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            if (!isAutoScrolling) {   // stopped while the request was pending
+                lock.release().catch(() => {});
+                return;
+            }
+            wakeLock = lock;
+            lock.addEventListener('release', () => {
+                if (wakeLock === lock) wakeLock = null;
+            });
+        } catch (_) {}
+    }
+
+    function releaseWakeLock() {
+        if (wakeLock) {
+            wakeLock.release().catch(() => {});
+            wakeLock = null;
         }
     }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isAutoScrolling) requestWakeLock();
+    });
 
     // PDF મુજબ Phonetic Gujarati-to-English Transliteration Engine
     function transliterateGujarati(text) {
@@ -1034,8 +1179,7 @@
         document.getElementById('reader-view').classList.remove('hidden');
         document.getElementById('btn-back').classList.remove('hidden');
 
-        barInteractionLockUntil = Date.now() + 800;
-        showBarForDuration(0);
+        showBar();
 
         lastScrollY = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1046,7 +1190,7 @@
         stopAutoScroll();
         isReaderOpen = false;
         bottomScrollBar.classList.add('hidden');
-        setBottomBarVisible(false);
+        hideBar();
 
         document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
         document.getElementById('reader-view').classList.add('hidden');
@@ -1057,11 +1201,27 @@
         if (push) history.pushState({}, '', window.location.pathname);
     }
 
-    function setMode(mode) {
+    // Language view (English + ગુજરાતી / only Gujarati / only English) is remembered on this device
+    const MODE_KEY = 'namavali_display_mode';
+    const VALID_MODES = ['both', 'guj', 'eng'];
+
+    function setMode(mode, save = true) {
+        if (!VALID_MODES.includes(mode)) mode = 'both';
         document.body.className = `mode-${mode}`;
-        ['both', 'guj', 'eng'].forEach(m => {
-            document.getElementById(`btn-${m}`).classList.toggle('active', m === mode);
+        VALID_MODES.forEach(m => {
+            const btn = document.getElementById(`btn-${m}`);
+            btn.classList.toggle('active', m === mode);
+            btn.setAttribute('aria-pressed', m === mode ? 'true' : 'false');
         });
+        if (save) {
+            try { localStorage.setItem(MODE_KEY, mode); } catch (_) {}
+        }
+    }
+
+    function restoreMode() {
+        let saved = null;
+        try { saved = localStorage.getItem(MODE_KEY); } catch (_) {}
+        setMode(VALID_MODES.includes(saved) ? saved : 'both', false);
     }
 
     function changeFontSize(delta) {
@@ -1085,14 +1245,65 @@
 
     function downloadCurrentChapterPDF() {
         stopAutoScroll();
-        const previousTitle = document.title;
-        // બ્રાઉઝર ટાઇટલ હેડરમાં ન છપાય તે માટે ખાલી રાખવું
-        document.title = '\u200B';
+        // Page margin is 0 (see print CSS), so the browser prints no header/footer.
+        // The title is therefore safe to keep and becomes the PDF file name.
+        document.title = currentChapterTitle || document.title;
+        buildPrintLayout();
         window.print();
-        setTimeout(() => {
-            document.title = previousTitle || currentChapterTitle || 'નામાવલી અને સ્તોત્ર સંગ્રહ';
-        }, 1000);
     }
+
+    // Print layout: title banner + one table row per visible verse, with empty
+    // thead/tfoot spacers that repeat on every page to form the top/bottom margin.
+    function removePrintLayout() {
+        const old = document.getElementById('print-root');
+        if (old) old.remove();
+    }
+
+    function buildPrintLayout() {
+        removePrintLayout();
+        if (!isReaderOpen) return;
+
+        const table = document.createElement('table');
+        table.className = 'print-table';
+
+        const makeSpacer = (tag) => {
+            const group = document.createElement(tag);
+            group.innerHTML = '<tr><td><div class="print-gap"></div></td></tr>';
+            return group;
+        };
+
+        const tbody = document.createElement('tbody');
+        const addRow = (node) => {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.appendChild(node);
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+        };
+
+        const banner = document.createElement('div');
+        banner.className = 'reader-header';
+        const h1 = document.createElement('h1');
+        h1.textContent = document.getElementById('reader-title-guj').textContent;
+        const sub = document.createElement('div');
+        sub.className = 'en-title';
+        sub.textContent = document.getElementById('reader-title-eng').textContent;
+        banner.append(h1, sub);
+        addRow(banner);
+
+        document.querySelectorAll('#verses-container .verse-card:not(.hidden)')
+            .forEach(card => addRow(card.cloneNode(true)));
+
+        table.append(makeSpacer('thead'), tbody, makeSpacer('tfoot'));
+
+        const root = document.createElement('div');
+        root.id = 'print-root';
+        root.appendChild(table);
+        document.body.appendChild(root);
+    }
+
+    window.addEventListener('beforeprint', buildPrintLayout);
+    window.addEventListener('afterprint', removePrintLayout);
 
     window.addEventListener('popstate', (e) => {
         stopAutoScroll();
@@ -1103,6 +1314,7 @@
         }
     });
 
+    restoreMode();
     loadXML();
 </script>
 
