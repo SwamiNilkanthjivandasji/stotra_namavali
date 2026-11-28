@@ -4,7 +4,52 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="theme-color" content="#e8dcc2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="નામાવલી સંગ્રહ">
     <title>નામાવલી અને સ્તોત્ર સંગ્રહ</title>
+
+    <!-- Dynamic PWA Manifest -->
+    <script>
+        (function setupManifest() {
+            const svgIcon = encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+                    <rect width="512" height="512" rx="96" fill="#e8dcc2"/>
+                    <rect x="36" y="36" width="440" height="440" rx="72" fill="#fbf5e6" stroke="#8b4513" stroke-width="14"/>
+                    <text x="256" y="315" font-size="220" text-anchor="middle" fill="#8b4513" font-family="serif">ॐ</text>
+                </svg>`
+            );
+            const manifest = {
+                name: "નામાવલી અને સ્તોત્ર સંગ્રહ",
+                short_name: "નામાવલી",
+                start_url: "./",
+                scope: "./",
+                display: "standalone",
+                background_color: "#f4ecd8",
+                theme_color: "#e8dcc2",
+                icons: [
+                    {
+                        src: `data:image/svg+xml,${svgIcon}`,
+                        sizes: "192x192 512x512",
+                        type: "image/svg+xml",
+                        purpose: "any maskable"
+                    }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
+            const manifestURL = URL.createObjectURL(blob);
+            const link = document.createElement("link");
+            link.rel = "manifest";
+            link.href = manifestURL;
+            document.head.appendChild(link);
+
+            const appleLink = document.createElement("link");
+            appleLink.rel = "apple-touch-icon";
+            appleLink.href = `data:image/svg+xml,${svgIcon}`;
+            document.head.appendChild(appleLink);
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Gujarati:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
@@ -51,6 +96,7 @@
             align-items: center;
             justify-content: space-between;
             gap: 8px;
+            flex-wrap: wrap;
         }
 
         .app-title {
@@ -63,10 +109,11 @@
             gap: 6px;
         }
 
-        .font-controls {
+        .header-controls {
             display: flex;
             align-items: center;
             gap: 5px;
+            flex-wrap: wrap;
         }
 
         .btn {
@@ -99,6 +146,17 @@
             border-color: var(--accent);
         }
 
+        .btn-install {
+            background-color: #2e6f40;
+            color: #fff;
+            border-color: #2e6f40;
+        }
+
+        .btn-install:hover {
+            background-color: #235530;
+            border-color: #235530;
+        }
+
         .btn-pdf {
             background-color: var(--accent);
             color: #fff;
@@ -115,6 +173,21 @@
             background-color: #2e6f40;
             color: #fff;
             border-color: #2e6f40;
+        }
+
+        .offline-badge {
+            font-size: 0.78rem;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        .offline-badge.is-offline {
+            background-color: #ffe8cc;
+            color: #7a3b00;
+            border-color: #d49b54;
         }
 
         /* Main Container */
@@ -206,42 +279,6 @@
             margin-top: 10px;
         }
 
-        /* Auto-Scroll Speed Slider Box */
-        .scroll-box {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            margin-top: 10px;
-            padding: 8px 12px;
-            background-color: var(--bg-main);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-        }
-
-        .scroll-slider-wrap {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-
-        input[type="range"].speed-slider {
-            width: 130px;
-            accent-color: var(--accent);
-            cursor: pointer;
-        }
-
-        .speed-val {
-            min-width: 28px;
-            text-align: center;
-            color: var(--accent);
-            font-weight: 700;
-        }
-
         .search-bar {
             width: 100%;
             padding: 9px 12px;
@@ -257,6 +294,63 @@
         .search-bar:focus {
             outline: none;
             border-color: var(--accent);
+        }
+
+        /* Bottom Auto-Scroll Bar (shows on scroll down, hides on scroll up) */
+        .bottom-scroll-bar {
+            position: fixed;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            max-width: 680px;
+            margin: 0 auto;
+            background-color: var(--bg-header);
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            padding: 8px 12px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            z-index: 120;
+            box-shadow: 0 6px 18px rgba(59, 47, 47, 0.18);
+            transform: translateY(140%);
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.25s ease, opacity 0.25s ease;
+        }
+
+        .bottom-scroll-bar.visible {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .scroll-slider-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            flex: 1;
+            min-width: 185px;
+            justify-content: flex-end;
+        }
+
+        input[type="range"].speed-slider {
+            width: 125px;
+            max-width: 45vw;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .speed-val {
+            min-width: 28px;
+            text-align: center;
+            color: var(--accent);
+            font-weight: 700;
         }
 
         /* Verses List: English first, Gujarati below */
@@ -322,7 +416,7 @@
 
             header,
             .reader-actions,
-            .scroll-box,
+            .bottom-scroll-bar,
             .search-bar,
             #index-view,
             #status {
@@ -383,8 +477,10 @@
     <div class="header-top">
         <div class="app-title" onclick="showIndex()">
             <span>📜 નામાવલી સંગ્રહ</span>
+            <span id="net-status" class="offline-badge">ઓફલાઇન તૈયાર</span>
         </div>
-        <div class="font-controls">
+        <div class="header-controls">
+            <button id="btn-install" class="btn btn-install hidden" onclick="installApp()">📲 ઇન્સ્ટોલ</button>
             <button id="btn-back" class="btn hidden" onclick="showIndex()">← યાદી</button>
             <button class="btn" onclick="changeFontSize(-1)" title="અક્ષર નાના કરો">A-</button>
             <button class="btn" onclick="changeFontSize(1)" title="અક્ષર મોટા કરો">A+</button>
@@ -413,37 +509,153 @@
                 <button class="btn btn-pdf" onclick="downloadCurrentChapterPDF()">📥 PDF</button>
             </div>
 
-            <!-- Auto Scroll & Speed Slider -->
-            <div class="scroll-box">
-                <button id="btn-autoscroll" class="btn btn-scroll" onclick="toggleAutoScroll()">▶ ઓટો સ્ક્રોલ</button>
-                <div class="scroll-slider-wrap">
-                    <label for="speed-slider">સ્પીડ:</label>
-                    <input id="speed-slider" class="speed-slider" type="range" min="1" max="10" step="0.5" value="2.5" oninput="updateSpeed(this.value)">
-                    <span id="speed-display" class="speed-val">2.5</span>
-                </div>
-            </div>
-
             <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (English અથવા ગુજરાતી માં)..." oninput="filterVerses()">
         </div>
         <div class="content-list" id="verses-container"></div>
     </div>
 </div>
 
+<!-- Bottom Auto-Scroll Control Bar -->
+<div id="bottom-scroll-bar" class="bottom-scroll-bar hidden">
+    <button id="btn-autoscroll" class="btn btn-scroll" onclick="toggleAutoScroll()">▶ ઓટો સ્ક્રોલ</button>
+    <div class="scroll-slider-wrap">
+        <label for="speed-slider">સ્પીડ:</label>
+        <input id="speed-slider" class="speed-slider" type="range" min="1" max="10" step="0.5" value="2.5" oninput="updateSpeed(this.value)">
+        <span id="speed-display" class="speed-val">2.5</span>
+    </div>
+</div>
+
 <script>
     const XML_FILE = 'સર્વમંગલાદિ_નામાવલી.xml';
+    const CACHE_NAME = 'namavali-sangrah-v1';
     let chaptersData = [];
     let currentChapterTitle = '';
     let currentFontSize = 1.15;
+    let deferredInstallPrompt = null;
+    let isReaderOpen = false;
+
+    // Installable PWA Prompt Handler
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const installBtn = document.getElementById('btn-install');
+        if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    async function installApp() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('btn-install').classList.add('hidden');
+    }
+
+    window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        document.getElementById('btn-install').classList.add('hidden');
+    });
+
+    // Inline Service Worker Registration for Offline Support
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        const swCode = `
+            const CACHE_NAME = '${CACHE_NAME}';
+            const ASSETS = ['./', './index.html', './' + encodeURI('${XML_FILE}')];
+
+            self.addEventListener('install', (event) => {
+                event.waitUntil(
+                    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+                );
+                self.skipWaiting();
+            });
+
+            self.addEventListener('activate', (event) => {
+                event.waitUntil(
+                    caches.keys().then((keys) =>
+                        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+                    )
+                );
+                self.clients.claim();
+            });
+
+            self.addEventListener('fetch', (event) => {
+                if (event.request.method !== 'GET') return;
+                event.respondWith(
+                    caches.match(event.request).then((cached) => {
+                        const networkFetch = fetch(event.request).then((res) => {
+                            if (res && res.status === 200) {
+                                const copy = res.clone();
+                                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                            }
+                            return res;
+                        }).catch(() => cached);
+                        return cached || networkFetch;
+                    })
+                );
+            });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+
+    function updateNetworkBadge() {
+        const badge = document.getElementById('net-status');
+        if (!badge) return;
+        if (navigator.onLine) {
+            badge.textContent = 'ઓફલાઇન તૈયાર';
+            badge.classList.remove('is-offline');
+        } else {
+            badge.textContent = 'ઓફલાઇન મોડ';
+            badge.classList.add('is-offline');
+        }
+    }
+    window.addEventListener('online', updateNetworkBadge);
+    window.addEventListener('offline', updateNetworkBadge);
+    updateNetworkBadge();
+
+    // Bottom Scroll Bar Show on Scroll Down, Hide on Scroll Up
+    let lastScrollY = window.scrollY;
+    const bottomScrollBar = document.getElementById('bottom-scroll-bar');
+
+    function setBottomBarVisible(show) {
+        if (!isReaderOpen || !show) {
+            bottomScrollBar.classList.remove('visible');
+        } else {
+            bottomScrollBar.classList.add('visible');
+        }
+    }
+
+    window.addEventListener('scroll', () => {
+        const currentY = window.scrollY;
+        if (!isReaderOpen) {
+            setBottomBarVisible(false);
+            lastScrollY = currentY;
+            return;
+        }
+
+        const delta = currentY - lastScrollY;
+        if (currentY > 70 && delta > 3) {
+            // નીચે સ્ક્રોલ કરે છે -> બોટમ બાર શો કરો
+            setBottomBarVisible(true);
+        } else if (delta < -3 || currentY <= 40) {
+            // ઉપર સ્ક્રોલ કરે છે -> બોટમ બાર હાઇડ કરો
+            setBottomBarVisible(false);
+        }
+
+        lastScrollY = Math.max(0, currentY);
+        if (isAutoScrolling) {
+            exactScrollY = currentY;
+        }
+    }, { passive: true });
 
     // Smooth Auto-Scroll State (pixels per second)
     let isAutoScrolling = false;
-    let scrollSpeedLevel = 2.5; // 1 to 10
+    let scrollSpeedLevel = 2.5;
     let scrollRafId = null;
     let lastFrameTime = null;
     let exactScrollY = 0;
 
     function levelToPxPerSec(level) {
-        // 1 -> ~14 px/sec (ખૂબ ધીમું), 10 -> ~140 px/sec (ઝડપી)
         return level * 14;
     }
 
@@ -463,6 +675,7 @@
     function startAutoScroll() {
         isAutoScrolling = true;
         exactScrollY = window.scrollY;
+        lastScrollY = exactScrollY;
         lastFrameTime = performance.now();
 
         const btn = document.getElementById('btn-autoscroll');
@@ -482,6 +695,7 @@
             }
 
             exactScrollY += levelToPxPerSec(scrollSpeedLevel) * dt;
+            lastScrollY = exactScrollY;
             window.scrollTo(0, exactScrollY);
 
             scrollRafId = requestAnimationFrame(step);
@@ -502,15 +716,6 @@
             btn.classList.remove('scrolling');
         }
     }
-
-    // યુઝર મેન્યુઅલી ટચ/વ્હીલથી સ્ક્રોલ કરે તો sub-pixel position સિંક રાખવી
-    window.addEventListener('wheel', () => {
-        if (isAutoScrolling) exactScrollY = window.scrollY;
-    }, { passive: true });
-
-    window.addEventListener('touchstart', () => {
-        if (isAutoScrolling) exactScrollY = window.scrollY;
-    }, { passive: true });
 
     // PDF મુજબ Phonetic Gujarati-to-English Transliteration Engine
     function transliterateGujarati(text) {
@@ -642,28 +847,52 @@
         return processed.split(/(\s+)/).map(part => convertWord(part)).join('');
     }
 
+    function parseAndRenderXML(xmlText) {
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+        const chapters = xmlDoc.getElementsByTagName('chapter');
+
+        chaptersData = Array.from(chapters).map((ch, idx) => {
+            const nameNode = ch.getElementsByTagName('chapter_name')[0];
+            const contentNode = ch.getElementsByTagName('content')[0];
+            const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
+            const rawContent = contentNode ? contentNode.textContent.trim() : '';
+            const lineCount = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0).length;
+            return { id: idx, title, rawContent, lineCount };
+        });
+
+        document.getElementById('status').classList.add('hidden');
+        renderIndex();
+    }
+
     async function loadXML() {
+        const encodedUrl = encodeURI(XML_FILE);
         try {
-            const response = await fetch(encodeURI(XML_FILE));
+            const response = await fetch(encodedUrl);
             if (!response.ok) throw new Error('XML ફાઇલ લોડ થઈ શકી નથી.');
             const xmlText = await response.text();
-            const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
-            const chapters = xmlDoc.getElementsByTagName('chapter');
-
-            chaptersData = Array.from(chapters).map((ch, idx) => {
-                const nameNode = ch.getElementsByTagName('chapter_name')[0];
-                const contentNode = ch.getElementsByTagName('content')[0];
-                const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
-                const rawContent = contentNode ? contentNode.textContent.trim() : '';
-                const lineCount = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0).length;
-                return { id: idx, title, rawContent, lineCount };
-            });
-
-            document.getElementById('status').classList.add('hidden');
-            renderIndex();
+            try {
+                localStorage.setItem('cached_namavali_xml', xmlText);
+            } catch (_) {}
+            parseAndRenderXML(xmlText);
         } catch (err) {
-            document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+            let fallbackXml = null;
+            try {
+                fallbackXml = localStorage.getItem('cached_namavali_xml');
+            } catch (_) {}
+
+            if (!fallbackXml && 'caches' in window) {
+                try {
+                    const cachedRes = await caches.match(encodedUrl);
+                    if (cachedRes) fallbackXml = await cachedRes.text();
+                } catch (_) {}
+            }
+
+            if (fallbackXml) {
+                parseAndRenderXML(fallbackXml);
+            } else {
+                document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+            }
         }
     }
 
@@ -698,6 +927,10 @@
         const ch = chaptersData[id];
         if (!ch) return;
 
+        isReaderOpen = true;
+        bottomScrollBar.classList.remove('hidden');
+        setBottomBarVisible(false);
+
         const cleanTitle = ch.title.replace(/।/g, '').trim();
         currentChapterTitle = cleanTitle;
         document.title = cleanTitle;
@@ -729,16 +962,22 @@
         document.getElementById('index-view').classList.add('hidden');
         document.getElementById('reader-view').classList.remove('hidden');
         document.getElementById('btn-back').classList.remove('hidden');
+        lastScrollY = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
         history.pushState({ chapterId: id }, '', `#chapter-${id}`);
     }
 
     function showIndex(push = true) {
         stopAutoScroll();
+        isReaderOpen = false;
+        bottomScrollBar.classList.add('hidden');
+        setBottomBarVisible(false);
+
         document.title = 'નામાવલી અને સ્તોત્ર સંગ્રહ';
         document.getElementById('reader-view').classList.add('hidden');
         document.getElementById('index-view').classList.remove('hidden');
         document.getElementById('btn-back').classList.add('hidden');
+        lastScrollY = 0;
         window.scrollTo({ top: 0, behavior: 'smooth' });
         if (push) history.pushState({}, '', window.location.pathname);
     }
