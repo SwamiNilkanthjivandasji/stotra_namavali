@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>નામાવલી અને સ્તોત્ર સંગ્રહ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Gujarati:wght@400;600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #f4ecd8;
+            --bg-card: #fbf5e6;
+            --bg-header: #e8dcc2;
+            --text-primary: #3b2f2f;
+            --text-secondary: #6e5849;
+            --accent: #8b4513;
+            --accent-hover: #6d340d;
+            --border-color: #d6c5a3;
+            --shadow: 0 4px 12px rgba(59, 47, 47, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            font-family: 'Noto Serif Gujarati', serif;
+            line-height: 1.7;
+            padding-bottom: 60px;
+        }
+
+        header {
+            background-color: var(--bg-header);
+            border-bottom: 2px solid var(--border-color);
+            padding: 14px 16px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: var(--shadow);
+        }
+
+        .header-container {
+            max-width: 900px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .app-title {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--accent);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn {
+            background-color: var(--bg-card);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover {
+            background-color: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+
+        .btn.active {
+            background-color: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        /* Index View */
+        .index-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+
+        .chapter-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 20px;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .chapter-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--accent);
+        }
+
+        .chapter-card h2 {
+            font-size: 1.2rem;
+            color: var(--accent);
+            margin-bottom: 6px;
+        }
+
+        .chapter-card .en-sub {
+            font-family: 'Lora', serif;
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            font-style: italic;
+        }
+
+        /* Reader View */
+        .reader-header {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin-bottom: 20px;
+            text-align: center;
+            box-shadow: var(--shadow);
+        }
+
+        .reader-header h1 {
+            font-size: 1.6rem;
+            color: var(--accent);
+        }
+
+        .reader-header .en-title {
+            font-family: 'Lora', serif;
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .search-bar {
+            width: 100%;
+            padding: 10px 14px;
+            margin-top: 14px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 1rem;
+        }
+
+        .search-bar:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .content-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .verse-card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent);
+            border-radius: 8px;
+            padding: 14px 18px;
+            box-shadow: 0 2px 6px rgba(59, 47, 47, 0.04);
+        }
+
+        .guj-text {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .eng-text {
+            font-family: 'Lora', serif;
+            font-size: 1.08rem;
+            color: var(--text-secondary);
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--border-color);
+        }
+
+        /* Display Modes */
+        body.mode-guj .eng-text { display: none; }
+        body.mode-eng .guj-text { display: none; }
+        body.mode-eng .eng-text {
+            border-top: none;
+            margin-top: 0;
+            padding-top: 0;
+            font-size: 1.2rem;
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .hidden { display: none !important; }
+
+        .status-msg {
+            text-align: center;
+            padding: 40px;
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+        }
+
+        @media (max-width: 600px) {
+            .header-container {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .controls {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .btn {
+                padding: 5px 9px;
+                font-size: 0.85rem;
+            }
+        }
+    </style>
+</head>
+<body class="mode-both">
+
+<header>
+    <div class="header-container">
+        <div class="app-title" onclick="showIndex()">
+            <span>📜 નામાવલી સંગ્રહ</span>
+        </div>
+        <div class="controls">
+            <button id="btn-back" class="btn hidden" onclick="showIndex()">← અનુક્રમણિકા</button>
+            <button id="btn-both" class="btn active" onclick="setMode('both')">ગુજરાતી + English</button>
+            <button id="btn-guj" class="btn" onclick="setMode('guj')">ફક્ત ગુજરાતી</button>
+            <button id="btn-eng" class="btn" onclick="setMode('eng')">Only English</button>
+            <button class="btn" onclick="changeFontSize(-1)">A-</button>
+            <button class="btn" onclick="changeFontSize(1)">A+</button>
+        </div>
+    </div>
+</header>
+
+<div class="container">
+    <div id="status" class="status-msg">પુસ્તક લોડ થઈ રહ્યું છે...</div>
+
+    <!-- Index View -->
+    <div id="index-view" class="hidden">
+        <div class="index-grid" id="chapter-list"></div>
+    </div>
+
+    <!-- Reader View -->
+    <div id="reader-view" class="hidden">
+        <div class="reader-header">
+            <h1 id="reader-title-guj"></h1>
+            <div class="en-title" id="reader-title-eng"></div>
+            <input type="text" id="search-input" class="search-bar" placeholder="નામ શોધો (ગુજરાતી અથવા English માં)..." oninput="filterVerses()">
+        </div>
+        <div class="content-list" id="verses-container"></div>
+    </div>
+</div>
+
+<script>
+    const XML_FILE = 'સર્વમંગલાદિ_નામાવલી.xml';
+    let chaptersData = [];
+    let currentFontSize = 1.25;
+
+    // PDF મુજબ Phonetic Gujarati-to-English Transliteration Engine
+    function transliterateGujarati(text) {
+        if (!text) return '';
+
+        // ખાસ શબ્દો અને પ્રત્યયોનું સીધું મેપિંગ (PDF શૈલી મુજબ)
+        const specialWords = [
+            [/ૐ/g, 'AUM'],
+            [/નમઃ/g, 'NamaH'],
+            [/નમ:/g, 'NamaH'],
+            [/શ્રી/g, 'Shree'],
+            [/સમાપ્તમ્/g, 'Samaaptam'],
+            [/સમાપ્ત/g, 'Samaapta'],
+            [/ઇતિ/g, 'Iti'],
+            [/દોહા/g, 'Dohaa'],
+            [/ચોપાઇ/g, 'Chopaai'],
+            [/ચોપાઈ/g, 'Chopaai'],
+            [/।।/g, '||'],
+            [/।/g, '|']
+        ];
+
+        let processed = text;
+        specialWords.forEach(([regex, rep]) => {
+            processed = processed.replace(regex, rep);
+        });
+
+        // ગુજરાતી અંકો
+        const digits = {
+            '૦': '0', '૧': '1', '૨': '2', 'ર': 'r', // નોંધ: XML માં ક્યાંક 'ર' અંક તરીકે વપરાયો છે તે નીચે હેન્ડલ કર્યું છે
+            '૩': '3', '૪': '4', '૫': '5', 'પ': 'p',
+            '૬': '6', '૭': '7', '૮': '8', '૯': '9'
+        };
+
+        // જો લાઇનની શરૂઆતમાં 'ર.' કે 'પ.' જેવા અંક હોય તો તેને નંબર ગણવા
+        processed = processed.replace(/^ર\./gm, '2.').replace(/^પ\./gm, '5.');
+        processed = processed.replace(/[૦૧૨૩૪૫૬૭૮૯]/g, d => ({
+            '૦':'0','૧':'1','૨':'2','૩':'3','૪':'4','૫':'5','૬':'6','૭':'7','૮':'8','૯':'9'
+        }[d]));
+
+        const vowels = {
+            'અ': 'A', 'આ': 'Aa', 'ઇ': 'I', 'ઈ': 'Ee', 'ઉ': 'U', 'ઊ': 'Oo',
+            'ઋ': 'Ri', 'ૠ': 'Rri', 'એ': 'E', 'ઐ': 'Ai', 'ઓ': 'O', 'ઔ': 'Au'
+        };
+
+        const matras = {
+            'ા': 'aa', 'િ': 'i', 'ી': 'ee', 'ુ': 'u', 'ૂ': 'oo',
+            'ૃ': 'ri', 'ૄ': 'rri', 'ે': 'e', 'ૈ': 'ai', 'ો': 'o', 'ૌ': 'au',
+            'ૅ': 'e', 'ૉ': 'o'
+        };
+
+        const consonants = {
+            'ક': 'k', 'ખ': 'kh', 'ગ': 'g', 'ઘ': 'gh', 'ઙ': 'ng',
+            'ચ': 'ch', 'છ': 'chh', 'જ': 'j', 'ઝ': 'jh', 'ઞ': 'ny',
+            'ટ': 't', 'ઠ': 'th', 'ડ': 'd', 'ઢ': 'dh', 'ણ': 'n',
+            'ત': 't', 'થ': 'th', 'દ': 'd', 'ધ': 'dh', 'ન': 'n',
+            'પ': 'p', 'ફ': 'ph', 'બ': 'b', 'ભ': 'bh', 'મ': 'm',
+            'ય': 'y', 'ર': 'r', 'લ': 'l', 'વ': 'v', 'શ': 'sh',
+            'ષ': 'sh', 'સ': 's', 'હ': 'h', 'ળ': 'l'
+        };
+
+        // ખાસ જોડાક્ષરો (PDF મુજબ: જ્ઞ -> gn, ક્ષ -> ksh)
+        processed = processed.replace(/જ્ઞ/g, 'જ્ઞ_GN').replace(/ક્ષ/g, 'ક્ષ્_KSH');
+
+        function convertWord(word) {
+            if (/^[A-Za-z0-9|().\-–—]+$/.test(word)) return word;
+
+            let out = '';
+            let i = 0;
+            while (i < word.length) {
+                // ખાસ ટોકન્સ
+                if (word.startsWith('જ્ઞ_GN', i)) {
+                    let base = 'gn';
+                    i += 6;
+                    if (i < word.length && word[i] === '્') {
+                        out += base; i++;
+                    } else if (i < word.length && matras[word[i]]) {
+                        out += base + matras[word[i]]; i++;
+                    } else {
+                        out += base + 'a';
+                    }
+                    continue;
+                }
+                if (word.startsWith('ક્ષ્_KSH', i)) {
+                    let base = 'ksh';
+                    i += 8;
+                    if (i < word.length && word[i] === '્') {
+                        out += base; i++;
+                    } else if (i < word.length && matras[word[i]]) {
+                        out += base + matras[word[i]]; i++;
+                    } else {
+                        out += base + 'a';
+                    }
+                    continue;
+                }
+
+                const ch = word[i];
+
+                if (vowels[ch]) {
+                    out += vowels[ch];
+                    i++;
+                } else if (consonants[ch]) {
+                    let c = consonants[ch];
+                    let next = word[i + 1];
+                    if (next === '્') {
+                        out += c;
+                        i += 2;
+                    } else if (matras[next]) {
+                        out += c + matras[next];
+                        i += 2;
+                    } else {
+                        // શબ્દના અંતે આવતા વ્યંજનમાં 'a' ઉમેરવો (સંસ્કૃત નામાવલી મુજબ: ભગવાય -> Bhagavaaya, વિષ્ણવે -> Vishnave)
+                        out += c + 'a';
+                        i++;
+                    }
+                } else if (ch === 'ં') {
+                    // અનુસ્વાર નિયમ: પ/ફ/બ/ભ/મ પહેલા 'm', બાકી 'n'
+                    let nextChar = word[i + 1];
+                    if (['પ', 'ફ', 'બ', 'ભ', 'મ'].includes(nextChar)) {
+                        out += 'm';
+                    } else {
+                        out += 'n';
+                    }
+                    i++;
+                } else if (ch === 'ઃ') {
+                    out += 'H';
+                    i++;
+                } else if (ch === 'ઁ') {
+                    out += 'n';
+                    i++;
+                } else if (ch === 'ઽ') {
+                    out += "'";
+                    i++;
+                } else {
+                    out += ch;
+                    i++;
+                }
+            }
+
+            // શબ્દનો પ્રથમ અક્ષર Capital કરવો
+            return out.replace(/^([a-z])/, m => m.toUpperCase());
+        }
+
+        return processed.split(/(\s+)/).map(part => convertWord(part)).join('');
+    }
+
+    // XML લોડ અને પાર્સ કરવું
+    async function loadXML() {
+        try {
+            const response = await fetch(encodeURI(XML_FILE));
+            if (!response.ok) throw new Error('XML ફાઇલ લોડ થઈ શકી નથી.');
+            const xmlText = await response.text();
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+            const chapters = xmlDoc.getElementsByTagName('chapter');
+
+            chaptersData = Array.from(chapters).map((ch, idx) => {
+                const nameNode = ch.getElementsByTagName('chapter_name')[0];
+                const contentNode = ch.getElementsByTagName('content')[0];
+                const title = nameNode ? nameNode.textContent.trim() : `પ્રકરણ ${idx + 1}`;
+                const rawContent = contentNode ? contentNode.textContent.trim() : '';
+                return { id: idx, title, rawContent };
+            });
+
+            document.getElementById('status').classList.add('hidden');
+            renderIndex();
+        } catch (err) {
+            document.getElementById('status').textContent = 'ભૂલ: ' + err.message + ' (કૃપા કરીને સ્થાનિક સર્વર અથવા GitHub Pages પર ચલાવો)';
+        }
+    }
+
+    function renderIndex() {
+        const list = document.getElementById('chapter-list');
+        list.innerHTML = '';
+
+        chaptersData.forEach(ch => {
+            const cleanTitle = ch.title.replace(/।/g, '').trim();
+            const card = document.createElement('div');
+            card.className = 'chapter-card';
+            card.onclick = () => openChapter(ch.id);
+            card.innerHTML = `
+                <h2>${cleanTitle}</h2>
+                <div class="en-sub">${transliterateGujarati(cleanTitle)}</div>
+            `;
+            list.appendChild(card);
+        });
+
+        showIndex(false);
+    }
+
+    function openChapter(id) {
+        const ch = chaptersData[id];
+        if (!ch) return;
+
+        const cleanTitle = ch.title.replace(/।/g, '').trim();
+        document.getElementById('reader-title-guj').textContent = cleanTitle;
+        document.getElementById('reader-title-eng').textContent = transliterateGujarati(cleanTitle);
+        document.getElementById('search-input').value = '';
+
+        const container = document.getElementById('verses-container');
+        container.innerHTML = '';
+
+        // ખાલી લાઇનો અલગ કરીને દરેક નામ/શ્લોક માટે કાર્ડ બનાવવું
+        const lines = ch.rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+
+        lines.forEach((line, index) => {
+            // પહેલી લાઇન જો શીર્ષક જેવી જ હોય તો તેને ફરીથી ન બતાવવી
+            if (index === 0 && line.replace(/।/g, '').trim() === cleanTitle) return;
+
+            const card = document.createElement('div');
+            card.className = 'verse-card';
+            const engLine = transliterateGujarati(line);
+
+            card.dataset.search = (line + ' ' + engLine).toLowerCase();
+            card.innerHTML = `
+                <div class="guj-text">${line}</div>
+                <div class="eng-text">${engLine}</div>
+            `;
+            container.appendChild(card);
+        });
+
+        document.getElementById('index-view').classList.add('hidden');
+        document.getElementById('reader-view').classList.remove('hidden');
+        document.getElementById('btn-back').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        history.pushState({ chapterId: id }, '', `#chapter-${id}`);
+    }
+
+    function showIndex(push = true) {
+        document.getElementById('reader-view').classList.add('hidden');
+        document.getElementById('index-view').classList.remove('hidden');
+        document.getElementById('btn-back').classList.add('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (push) history.pushState({}, '', window.location.pathname);
+    }
+
+    function setMode(mode) {
+        document.body.className = `mode-${mode}`;
+        ['both', 'guj', 'eng'].forEach(m => {
+            document.getElementById(`btn-${m}`).classList.toggle('active', m === mode);
+        });
+    }
+
+    function changeFontSize(delta) {
+        currentFontSize = Math.min(2.0, Math.max(0.95, currentFontSize + delta * 0.1));
+        document.querySelectorAll('.guj-text').forEach(el => {
+            el.style.fontSize = currentFontSize + 'rem';
+        });
+        document.querySelectorAll('.eng-text').forEach(el => {
+            el.style.fontSize = (currentFontSize * 0.88) + 'rem';
+        });
+    }
+
+    function filterVerses() {
+        const query = document.getElementById('search-input').value.toLowerCase().trim();
+        const cards = document.querySelectorAll('.verse-card');
+        cards.forEach(card => {
+            const match = card.dataset.search.includes(query);
+            card.classList.toggle('hidden', !match);
+        });
+    }
+
+    window.addEventListener('popstate', (e) => {
+        if (e.state && typeof e.state.chapterId === 'number') {
+            openChapter(e.state.chapterId);
+        } else {
+            showIndex(false);
+        }
+    });
+
+    loadXML();
+</script>
+
+</body>
+</html>
